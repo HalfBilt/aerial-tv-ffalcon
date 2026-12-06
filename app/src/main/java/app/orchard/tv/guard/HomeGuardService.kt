@@ -269,6 +269,10 @@ class HomeGuardService : AccessibilityService() {
         goHome()
     }
 
+    /** A package installer or app store, what an update from Control Center leaves in front. */
+    private fun isInstaller(pkg: String): Boolean =
+        "installer" in pkg || pkg == "com.android.vending" || pkg == "com.dangbeimarket"
+
     /** Whether usage stats, where Aerial may read them, show a stock launcher in front now. */
     private fun stockLauncherByUsageStats(): Boolean {
         if (!usageStatsAllowed(this)) return false
@@ -281,20 +285,8 @@ class HomeGuardService : AccessibilityService() {
     private var foregroundTakenAt = Long.MIN_VALUE / 2
 
     /** The newest activity moved to the front in the last few seconds, with its time; null if none. */
-    private fun foreground(lookbackMs: Long = FOREGROUND_LOOKBACK_MS): Pair<Pair<String, String>, Long>? = runCatching {
-        val now = System.currentTimeMillis()
-        val events = getSystemService<UsageStatsManager>()?.queryEvents(now - lookbackMs, now) ?: return null
-        var last: Pair<Pair<String, String>, Long>? = null
-        val event = UsageEvents.Event()
-        while (events.hasNextEvent()) {
-            events.getNextEvent(event)
-            @Suppress("DEPRECATION")
-            if (event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND && event.className != null) {
-                last = (event.packageName to event.className) to event.timeStamp
-            }
-        }
-        last
-    }.getOrNull()
+    private fun foreground(lookbackMs: Long = FOREGROUND_LOOKBACK_MS): Pair<Pair<String, String>, Long>? =
+        usageFront(lookbackMs)?.let { (it.pkg to it.cls) to it.at }
 
 
 
@@ -346,16 +338,26 @@ class HomeGuardService : AccessibilityService() {
     private fun nothingInFrontByUsage(): Boolean =
         usageStatsAllowed(this) && usageFront(UNKNOWN_FRONT_LOOKBACK_MS)?.closed == true
 
+    @Volatile
+    private var futureUsageLogged = false
+
     private fun usageFront(lookbackMs: Long): UsageFront.Front? = runCatching {
         val now = System.currentTimeMillis()
-        val events = getSystemService<UsageStatsManager>()?.queryEvents(now - lookbackMs, now) ?: return null
-        val picker = UsageFront.Picker()
+        val usm = getSystemService<UsageStatsManager>() ?: return null
+        val events = UsageFront.queryEvents(usm, now - lookbackMs, now) ?: return null
+        val queryNow = System.currentTimeMillis()
+        val picker = UsageFront.Picker(queryNow + UsageFront.FUTURE_SLACK_MS)
         val event = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             picker.add(event.eventType, event.packageName, event.className, event.timeStamp)
         }
-        picker.result(System.currentTimeMillis(), ACTIVITY_SETTLE_MS)
+        if (picker.skippedFuture && !futureUsageLogged) {
+            futureUsageLogged = true
+            Log.i(TAG, "usage stats contain future-dated events; ignoring timestamps past now")
+            DiagLog.i("guard: usage stats contain future-dated events; ignoring timestamps past now")
+        }
+        picker.result(queryNow, ACTIVITY_SETTLE_MS)
     }.getOrNull()
 
     /**
@@ -388,6 +390,10 @@ class HomeGuardService : AccessibilityService() {
         // guard brought Home back, Home opened the boot app 0.3 s later, and the guard's recheck took
         // the app for a cover and pulled Aerial over it 1.7 s after (PR #1366's test, 2026-11-08).
         if (MainActivity.leftForAnApp) return false
+        // The same, kept on disk: Home opened what the TV starts on while it was still coming to the
+        // front, so its own resume can be later than the open (issue #1725: covered 321 ms after
+        // showing, 0.6 s after TVBox was opened again).
+        if (BootOpen.openedWithin(this, COVERED_UNSEEN_MS)) return false
         if (aerialResumedAt < broughtBackAt || aerialPausedAt - aerialResumedAt !in 0 until COVERED_UNSEEN_MS) return false
         Log.i(TAG, "Aerial's Home was covered ${aerialPausedAt - aerialResumedAt} ms after it showed, with no window change")
         return true
@@ -601,7 +607,50 @@ class HomeGuardService : AccessibilityService() {
             screenOnAt = SystemClock.elapsedRealtime()
             restartForegroundCheck()
             takeOverOnceSettled("screen on", woke = true)
+            closeChooserAfterWake()
         }
+    }
+
+    /**
+     * Wake from standby: the firmware may put the Home chooser in front before the guard is
+     * delivering events again, and no window change ever follows it (XGIMI H3S, pig_chivalrous,
+     * Android 9: three minutes with the chooser holding the focus and not one accessibility event
+     * seen, 2026-11-19). canRetrieveWindowContent is off, so usage stats are the only front the
+     * guard can read there: they are read again a few times after the screen lights, and while
+     * Aerial stays behind, Back closes the chooser, which resumes Aerial.
+     */
+    private var chooserCheckRun = 0
+
+    private fun closeChooserAfterWake(run: Int = 0, left: Int = WAKE_CHOOSER_RECHECKS) {
+        // One run at a time: a boot pauses Aerial more than once, and two runs would both send
+        // the Back that one chooser needs.
+        if (run == 0) {
+            chooserCheckRun++
+            return closeChooserAfterWake(chooserCheckRun, left)
+        }
+        if (run != chooserCheckRun || left <= 0 || aerialResumed) return
+        handler.postDelayed({ closeChooserAfterWake(run, left - 1) }, WAKE_CHOOSER_RECHECK_MS)
+        if (SystemClock.uptimeMillis() - aerialPausedAt > WAKE_CHOOSER_MS) return
+        // Read off the main thread, as the foreground check is: called from Aerial's onPause in
+        // the boot window, the Binder call to usage stats held MainActivity's pause on MiTV4-ANSM0
+        // (Android 6.0.1, 1 GB) after a cold boot until the input dispatch timed out (issue #1783,
+        // the reporter's ANR stack on 2.17; #1284 was the same call from the periodic check).
+        usageWorker.post {
+            val front = foreground()?.first
+            handler.post { if (front != null && isRunning) answerChooserAfterWake(run, front) }
+        }
+    }
+
+    private fun answerChooserAfterWake(run: Int, front: Pair<String, String>) {
+        if (run != chooserCheckRun || aerialResumed) return
+        if (!isHomeChooser(front.first, front.second)) return
+        val since = SystemClock.uptimeMillis() - aerialPausedAt
+        Log.i(TAG, "the Home chooser is in front after the wake; closing it")
+        DiagLog.i(
+            "guard: wake, usage stats name ${front.first}/${front.second} in front, " +
+                "sincePaused=$since, wide=${wideResolvedHome()}; Back"
+        )
+        performGlobalAction(GLOBAL_ACTION_BACK)
     }
 
     /**
@@ -758,6 +807,40 @@ class HomeGuardService : AccessibilityService() {
     }
 
     /**
+     * MediaTek's MonitorActivityController (com.mediatek.tv.service) registers as ActivityManager's
+     * IActivityController and writes [RUNNING_PACKAGE] as each activity start begins — 20-50 ms
+     * after Home key-up on Xiaomi MiTV-MFTR0 (Android 14, OS3.0.17.0.UFTMATV), carrying the target
+     * package name directly without waiting 55-200 ms for usage stats. Feature-detected so it only
+     * activates on firmwares exposing this setting; [uiBoostChanged] and window changes remain as
+     * fallback (for example when the setting value did not change).
+     */
+    private fun watchRunningPackage() {
+        if (!backOnPause || runningPackageWatched || Settings.Global.getString(contentResolver, RUNNING_PACKAGE) == null) return
+        runningPackageWatched = true
+        contentResolver.registerContentObserver(Settings.Global.getUriFor(RUNNING_PACKAGE), false, runningPackageObserver)
+    }
+
+    private var runningPackageWatched = false
+
+    private val runningPackageObserver by lazy {
+        object : ContentObserver(handler) {
+            override fun onChange(selfChange: Boolean) = runningPackageChanged()
+        }
+    }
+
+    private fun runningPackageChanged() {
+        if (screenOff || !stockHomeMayCome(needsUsage = false)) return
+        if (getSystemService<PowerManager>()?.isInteractive == false) return
+        val pkg = Settings.Global.getString(contentResolver, RUNNING_PACKAGE) ?: return
+        if (stockHomes.isEmpty()) refreshStockHomes()
+        val cls = stockHomes[pkg]?.firstOrNull() ?: return
+        handler.removeCallbacks(stockHomeLook)
+        Log.i(TAG, "$RUNNING_PACKAGE switched to $pkg; bringing Aerial back")
+        lastWindow = pkg to cls
+        goHome()
+    }
+
+    /**
      * Home in another app on Xiaomi from Android 12 (backOnPause): PatchWall showed for some 300 ms
      * before Aerial came back (MiTV-MFFU1, Android 14, Home in Quark: seven frames of it in a
      * screen recording). PatchWall's window change, which the guard answers, comes once it has
@@ -809,13 +892,13 @@ class HomeGuardService : AccessibilityService() {
     }
 
     /** Aerial's Home not in front, so Home may leave something for PatchWall; see uiBoostChanged. */
-    private fun stockHomeMayCome(): Boolean {
+    private fun stockHomeMayCome(needsUsage: Boolean = true): Boolean {
         if (!backOnPause || aerialResumed || bootStockHolding) return false
         val now = SystemClock.uptimeMillis()
         if (now < allowStockUntil || now - broughtBackAt < 1_000) return false
         val sinceBoot = SystemClock.elapsedRealtime()
         if (sinceBoot < BOOT_WINDOW_MS || sinceBoot - screenOnAt < WAKE_WINDOW_MS) return false
-        return usageStatsAllowed(this)
+        return !needsUsage || usageStatsAllowed(this)
     }
 
     /** The app Home was last pressed in; see frontAfterHome. */
@@ -834,22 +917,62 @@ class HomeGuardService : AccessibilityService() {
     private val adbObserver by lazy {
         object : ContentObserver(handler) {
             override fun onChange(selfChange: Boolean) {
-                // Counted from the connection too: a guard revived after a standby kill missed
-                // SCREEN_ON, so screenOnAt says the screen has been on for ever, and the firmware
-                // switching ADB off at the wake was taken for the viewer's doing (Xiaomi MiTV-MFTP0,
-                // Android 9: STR standby stops Aerial and ADB; from 1.89 keep_adb ended at the
-                // first wake, issue #1537, the reporter's log).
-                val now = SystemClock.elapsedRealtime()
-                // Nor while the guard has seen the screen go off and not yet come on: on Xiaomi
-                // MiTV-MFTR0 (Android 14) the process and the binding live through standby, and at
-                // the wake the firmware switches ADB off before SCREEN_ON reaches Aerial, so the
-                // screen looked on since the last wake, hours ago. keep_adb ended and ADB stayed off
-                // after every later wake until switched on by hand (the owner's TV, 2026-11-17).
-                val awakeFor = if (screenOff) 0L else minOf(now - screenOnAt, now - connectedAt)
-                if (GuardSetup.adbSwitchedOffInUse(this@HomeGuardService, awakeFor)) return
-                GuardSetup.ensureAdb(this@HomeGuardService)
+                // Decided a moment later, once the wake (if this is one) has reached usage stats and
+                // SCREEN_ON has reached the guard; a firmware's switch-off at the wake comes first.
+                handler.removeCallbacks(adbCheck)
+                handler.postDelayed(adbCheck, ADB_DECIDE_DELAY_MS)
             }
         }
+    }
+
+    private val adbCheck = Runnable {
+        // Counted from the connection too: a guard revived after a standby kill missed SCREEN_ON,
+        // so screenOnAt says the screen has been on for ever, and the firmware switching ADB off at
+        // the wake was taken for the viewer's doing (Xiaomi MiTV-MFTP0, Android 9: STR standby stops
+        // Aerial and ADB; from 1.89 keep_adb ended at the first wake, issue #1537, the reporter's log).
+        val now = SystemClock.elapsedRealtime()
+        // Nor while the guard has seen the screen go off and not yet come on: on Xiaomi MiTV-MFTR0
+        // (Android 14) the process and the binding live through standby, and at the wake the
+        // firmware switches ADB off before SCREEN_ON reaches Aerial, so the screen looked on since
+        // the last wake, hours ago (the owner's TV, 2026-11-17).
+        val own = if (screenOff) 0L else minOf(now - screenOnAt, now - connectedAt)
+        // And the system's own record above both: what the guard saw of the screen can still be
+        // stale. On the same TV keep_adb had ended again by 2026-12-02, with the 2.0 fix in, and
+        // ADB stayed off after every wake until switched on by hand (2026-12-04); every standby
+        // stops Aerial there, so how the guard's state went wrong was lost with the process.
+        val awakeFor = systemAwakeFor()?.let { minOf(it, own) } ?: own
+        if (GuardSetup.adbSwitchedOffInUse(this, awakeFor, lastWindow?.first)) return@Runnable
+        GuardSetup.ensureAdb(this)
+    }
+
+    /**
+     * How long the screen has been on by the system's usage events, which outlive Aerial's process:
+     * 0 while it is off, null with no screen change in the lookback (or no usage access, or before
+     * Android 9). Xiaomi MiTV-MFTR0 (Android 14) records both at the exact power-key moments.
+     */
+    private fun systemAwakeFor(): Long? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || !usageStatsAllowed(this)) return null
+        return runCatching {
+            val now = System.currentTimeMillis()
+            val usm = getSystemService<UsageStatsManager>() ?: return null
+            val events = UsageFront.queryEvents(usm, now - SCREEN_EVENT_LOOKBACK_MS, now) ?: return null
+            val event = UsageEvents.Event()
+            var lastType = 0
+            var lastAt = Long.MIN_VALUE
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event)
+                val type = event.eventType
+                if (type != SCREEN_INTERACTIVE && type != SCREEN_NON_INTERACTIVE) continue
+                if (event.timeStamp > now + UsageFront.FUTURE_SLACK_MS || event.timeStamp < lastAt) continue
+                lastType = type
+                lastAt = event.timeStamp
+            }
+            when (lastType) {
+                SCREEN_NON_INTERACTIVE -> 0L
+                SCREEN_INTERACTIVE -> (now - lastAt).coerceAtLeast(0L)
+                else -> null
+            }
+        }.getOrNull()
     }
 
     /**
@@ -942,6 +1065,7 @@ class HomeGuardService : AccessibilityService() {
         }
         checkMouseWithFilter(this)
         watchUiBoost()
+        watchRunningPackage()
         CecSwitch.register(this)
         // The profile is in credential storage: only once unlocked.
         if (SystemClock.elapsedRealtime() < BOOT_WINDOW_MS && GuardSetup.isUserUnlocked(this) &&
@@ -1034,8 +1158,11 @@ class HomeGuardService : AccessibilityService() {
         // so the guard is created after the screen lights, SCREEN_ON is already gone, and nothing
         // below counts as a wake — no boot window, no revival, nothing died in front. What the TV
         // starts on then stayed shut on every wake (issue #1229, the reporter's log).
+        // BootOpen reads credential storage: bound while locked outside the boot window (Aerial
+        // updated before the unlock, Android 9 emulator with a boot PIN), the guard crashed here
+        // three times in a row on 2026-11-27, as at #1213's sites above.
         if (!screenOff && !recoveryWindow() &&
-            (patchwallBootCover || BootOpen.dueAfterMissedWake(this))
+            (patchwallBootCover || (GuardSetup.isUserUnlocked(this) && BootOpen.dueAfterMissedWake(this)))
         ) {
             boundAwakeAt = SystemClock.elapsedRealtime()
         }
@@ -1056,8 +1183,27 @@ class HomeGuardService : AccessibilityService() {
         if (justUpdated() && getSystemService<PowerManager>()?.isInteractive == true &&
             GuardSetup.installerJustClosed(this)
         ) {
-            DiagLog.i("guard: bound again after Aerial's own update; bringing Aerial back over the installer")
-            handler.postDelayed({ if (!aerialResumed) goHome() }, AFTER_UPDATE_MS)
+            handler.postDelayed({
+                if (aerialResumed) return@postDelayed
+                // Not into a screen that went off meanwhile (PR #1735's point).
+                if (screenOff || getSystemService<PowerManager>()?.isInteractive != true) {
+                    DiagLog.i("guard: bound again after Aerial's own update; the screen is off, leaving it")
+                    return@postDelayed
+                }
+                // Only over the installer or a stock launcher. An update finished in the
+                // background while TVBox played on Xiaomi MiTV-MFTR0 (Android 14), and this pulled
+                // the viewer back to Home (issue #1689, the reporter's logcat). A window seen since
+                // this binding (a new process: the update killed the old one) is newer than usage
+                // stats, which may not have the app's move to the front yet (2.16 still pulled
+                // Aerial over TVBox there, the reporter's reading of it).
+                val app = lastWindow?.first?.takeIf { it != packageName } ?: frontByUsage()?.first
+                if (app != null && !isInstaller(app) && !isStockHome(app)) {
+                    DiagLog.i("guard: bound again after Aerial's own update with $app in front; leaving it there")
+                } else {
+                    DiagLog.i("guard: bound again after Aerial's own update; bringing Aerial back over the installer")
+                    goHome()
+                }
+            }, AFTER_UPDATE_MS)
         }
         // Bound a little after boot, or brought back after the firmware killed Aerial: either way
         // the stock launcher is what's in front, and the window change that showed it is long gone.
@@ -1081,6 +1227,7 @@ class HomeGuardService : AccessibilityService() {
         // Home left: Xiaomi MiTV-MTEQ0 (Android 10) going to standby starts PatchWall over Aerial
         // and stops Aerial 2 s later, and at wake PatchWall stayed (issue #1047, the reporter's log).
         if (revived && !diedInFront && !GuardSetup.wasHomeInFront(this) && !GuardSetup.stockHomeSinceHomeLeft(this) &&
+            !GuardSetup.steppedOutFromHome(this) &&
             frontByUsage() == null && !nothingInFrontByUsage() &&
             SystemClock.elapsedRealtime() >= BOOT_WINDOW_MS && !fastBootTakeOver
         ) {
@@ -1173,14 +1320,24 @@ class HomeGuardService : AccessibilityService() {
      * the guard answered with Aerial's Home, so the app stayed shut (2026-11-08, on the owner's TV).
      * Only an open this recent, which nothing but a wake or a boot makes.
      */
-    private fun bootTargetCovered(): Boolean =
-        hasBootSource() &&
-            SystemClock.uptimeMillis() - homePressedAt >= HOME_LEFT_MS &&
-            !BootOpen.homeKeyWithin(this, HOME_LEFT_MS) &&
-            BootOpen.openedWithin(
-                this,
-                if (SystemClock.elapsedRealtime() < BOOT_WINDOW_MS) BOOT_TARGET_COVER_MS else WAKE_TARGET_COVER_MS,
-            )
+    private fun bootTargetCovered(): Boolean {
+        if (!hasBootSource() || SystemClock.uptimeMillis() - homePressedAt < HOME_LEFT_MS || BootOpen.homeKeyWithin(this, HOME_LEFT_MS)) return false
+        if (!BootOpen.openedWithin(this, if (SystemClock.elapsedRealtime() < BOOT_WINDOW_MS) BOOT_TARGET_COVER_MS else WAKE_TARGET_COVER_MS)) return false
+        val (openedAt, reopen) = BootOpen.lastOpen(this) ?: return false
+        // Once per open, and not after a key: the firmware's cover comes on its own, while a viewer
+        // who pressed Back in the target left it. Coocaa 8A001_J3 (Android 9, issue #1855): Back
+        // from 凤凰秀 uncovered the stock launcher and the guard opened 凤凰秀 again, round and round.
+        // Up to Android 11 the filter sees every key; later the once-only rule is what stops it.
+        if (reopen) {
+            DiagLog.i("guard: stock launcher after what the TV starts on was opened again already; not again")
+            return false
+        }
+        if (keyAtElapsed > openedAt) {
+            DiagLog.i("guard: stock launcher after a key in what the TV starts on; the viewer left it")
+            return false
+        }
+        return true
+    }
 
     /**
      * A preinstalled app the firmware starts by itself after a boot, over Aerial: 蓝光影院 on Haier
@@ -1192,6 +1349,9 @@ class HomeGuardService : AccessibilityService() {
         pkg in FIRMWARE_BOOT_APPS && SystemClock.elapsedRealtime() < BOOT_WINDOW_MS && !keySeen
 
     private var keySeen = false
+
+    /** elapsedRealtime of the last key the filter saw, for bootTargetCovered. */
+    private var keyAtElapsed = Long.MIN_VALUE
 
     private fun justUpdated(): Boolean = runCatching {
         System.currentTimeMillis() - packageManager.getPackageInfo(packageName, 0).lastUpdateTime < 2 * 60_000
@@ -1304,6 +1464,15 @@ class HomeGuardService : AccessibilityService() {
         // still has to open. Only with one chosen: bringing Aerial back also resets its focus.
         // Xiaomi MiTV-MTEQ0, where the guard is revived after the screen lights (issue #111).
         if (woke && last?.first == packageName && hasBootSource()) {
+            // Not when the target was opened already since the TV came on: what is in front is that
+            // app, and the window or usage stats have not caught up. Bringing Aerial back covered it,
+            // and Home's 15 s guard against opening it twice then kept it shut. MiTV-MFTR0 (Android
+            // 14) after a wake, 0.6 s after the guard had reopened TVBox (issue #1725, the reporter's
+            // log); MiTV3 (Android 5.1) 1 s after the boot opened 酷9 (issue #1742).
+            if (!BootOpen.due(this)) {
+                DiagLog.i("guard: $reason with Aerial's window last, but what the TV starts on was opened already; leaving it")
+                return
+            }
             Log.i(TAG, "$reason with Aerial itself in front; flagging the wake")
             goHome(woke = true)
             return
@@ -1327,6 +1496,19 @@ class HomeGuardService : AccessibilityService() {
         goHome(woke)
     }
 
+    /**
+     * `adb shell dumpsys activity service app.orchard.tv/.guard.HomeGuardService`: the guard's state
+     * and Aerial's log, as RevivalListener's dump. The notification listener is only a running
+     * service where the firmware binds it, and some never do: XGIMI H3 (Android 8) and RS Pro 2
+     * (Android 9) answered "No services match" for it (issues #1383, #1391). The guard, bound by
+     * the accessibility manager, is there whenever it runs.
+     */
+    override fun dump(fd: java.io.FileDescriptor?, writer: java.io.PrintWriter, args: Array<out String>?) {
+        writer.println("Aerial guard")
+        if (GuardSetup.isUserUnlocked(this)) runCatching { writer.println(diagnosticState()) }
+        DiagLog.dump(writer)
+    }
+
     override fun onDestroy() {
         if (usageThread.isInitialized()) usageThread.value.quitSafely()
         handler.removeCallbacks(refreshHomesAfterPackageChange)
@@ -1340,11 +1522,16 @@ class HomeGuardService : AccessibilityService() {
             uiBoostWatched = false
             runCatching { contentResolver.unregisterContentObserver(uiBoostObserver) }
         }
+        if (runningPackageWatched) {
+            runningPackageWatched = false
+            runCatching { contentResolver.unregisterContentObserver(runningPackageObserver) }
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             runCatching { unregisterReceiver(userUnlocked) }
         }
         runCatching { getSystemService<InputManager>()?.unregisterInputDeviceListener(gamepadListener) }
         runCatching { contentResolver.unregisterContentObserver(adbObserver) }
+        handler.removeCallbacks(adbCheck)
         runCatching { contentResolver.unregisterContentObserver(screensaverObserver) }
         if (cecWatching) {
             runCatching { contentResolver.unregisterContentObserver(cecInputObserver) }
@@ -1408,20 +1595,32 @@ class HomeGuardService : AccessibilityService() {
         // first MotionEvent threw in system_server 0.5 s after it connected (issue #1109, the
         // reporter's crash log; 1.75, which stopped filtering for any mouse, never did).
         val mouseHang = mouseAttached && (xiaomiInput || mouseDownedSystem(this))
+        // A gamepad on Xiaomi's input stack hangs it with Aerial itself in front too, not only in a
+        // game: MiTV-MFTR0 (Android 11, OS2.0.23) with an Xbox Wireless Controller over Bluetooth,
+        // any button pressed on Aerial's Home, and the watchdog restarted the TV with #774's stack
+        // (issue #1882: five dropbox records; neverFilterKeys stopped it). As with a mouse, Home then
+        // goes to the system and the guard brings Aerial back from PatchWall.
+        val padHang = gamepadAttached && xiaomiInput
         // A Home press taken in Aerial stays taken until its key comes up, wherever Aerial went
         // meanwhile: held, it opens the recent apps, and on TCL T966D5 (Android 14, issue #1402,
         // the reporter's 1.89 log) that is the launcher's MainActivity, so Aerial paused, the filter
         // stopped, and the lift went to the system as a Home press of its own. Its "homekey" then
         // ended the visit and Aerial came back 0.4 s after the task manager opened.
         val homeStillDown = SystemClock.uptimeMillis() - homeDownTakenAt < HOME_DOWN_KEEP_MS
-        val wanted = !keysPassThrough && !screenOff && !padGame && !mouseHang &&
+        // With a gamepad connected too: pressed twice, Home opened SystemUI's recent apps, which
+        // made this a pad game in another app, so the filter stopped before the second press came
+        // up. The lift went to the system, which started the stock launcher 0.3 s later (NVIDIA
+        // SHIELD, Android 11, issue #1798: the reporter's logcat, "stopped filtering keys" 16 ms
+        // before WindowManager saw the key up). The hold ends with the key, as a press is short.
+        val padGameNow = padGame && !homeStillDown
+        val wanted = !keysPassThrough && !screenOff && !padGameNow && !mouseHang && !padHang &&
             (Build.VERSION.SDK_INT <= Build.VERSION_CODES.R || aerialInFront || always || homeStillDown)
         // A profile asking for the filter has it with Aerial the default Home too. Coocaa firmware
         // starts its own launcher on Home through a category of its own whatever Home resolves
         // to, and on 8R39_K5C (Android 8) filterHomeAlways written over ADB changed nothing, a
         // held volume key still repeating, so the filter never came on (issue #1462).
         val homeWanted = wanted && (!isDefaultHome() || defaultHomeNeedsHomeFilter || always)
-        val cecWanted = !screenOff && !mouseHang && CecHome.active(this, lastWindow?.first)
+        val cecWanted = !screenOff && !mouseHang && !padHang && CecHome.active(this, lastWindow?.first)
         filteringForCecOnly = cecWanted && !homeWanted
         var want = if (homeWanted || cecWanted) info.flags or flag else info.flags and flag.inv()
         if (GuardSetup.isUserUnlocked(this) && DeviceProfile.current(this).neverFilterKeys) want = want and flag.inv()
@@ -1548,6 +1747,7 @@ class HomeGuardService : AccessibilityService() {
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         keySeen = true
+        if (event.keyCode !in VOLUME_KEYS) keyAtElapsed = SystemClock.elapsedRealtime()
         if (!GuardSetup.isUserUnlocked(this)) return false
         if (event.keyCode in VOLUME_KEYS) {
             return if (filteringForCecOnly || (isDefaultHome() && defaultHomeNeedsHomeFilter)) {
@@ -1563,7 +1763,10 @@ class HomeGuardService : AccessibilityService() {
         // A profile's filterHomeAlways takes Home with Aerial the default too: Coocaa starts its own
         // launcher whatever Home resolves to, so a Home handed back flashed it (8R39_K5C, Android 8,
         // issue #1462; the reporter built 1.94 with this line and the flash was gone).
-        if (isDefaultHome() && !defaultHomeNeedsHomeFilter && !filterHomeAlways()) return false
+        if (isDefaultHome() && !defaultHomeNeedsHomeFilter && !filterHomeAlways()) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) DiagLog.i("guard: Home key left to the system, Aerial being the default Home")
+            return false
+        }
         // Held, Home is the firmware's task center, which taking the key hid (Xiaomi, issue #185):
         // open the recent apps instead, and leave Home alone when the key comes up. Timed here:
         // the filter sees keys before Android makes the repeats that would say the key is held.
@@ -1593,6 +1796,9 @@ class HomeGuardService : AccessibilityService() {
             }
             if (!event.isCanceled && !homeHeld) {
                 Log.i(TAG, "Home key taken before the system saw it")
+                // In the diagnostics too: on TVs whose logcat cannot be read, nothing said whether
+                // the guard had the key (XGIMI H6 4K, issue #1618; TCL ak30a5, issue #1602).
+                DiagLog.i("guard: Home key taken before the system saw it; bringing Aerial back")
                 // Over Aerial's screensaver, Home closes it. Not counted toward a double press: an IR
                 // remote's press can come twice (TCL MT5879), and the second opened the recent apps.
                 lastHomeUpAt = if (AerialDream.endForHome()) Long.MIN_VALUE / 2 else event.eventTime
@@ -2043,7 +2249,9 @@ class HomeGuardService : AccessibilityService() {
         if (pkg in stockHomes) {
             // Any of its screens, uncovered once the installer of an update from Control Center closed.
             if (!allowed && isActivity(pkg, cls) && GuardSetup.installerJustClosed(this)) {
-                Log.i(TAG, "stock launcher $pkg in front after an update; bringing Aerial back")
+                // In Aerial's log as well, to tell this from the take-over at the binding above
+                // (issue #1689: 2.16 still covered TVBox after an update, which of the two unknown).
+                DiagLog.i("guard: stock launcher $pkg/$cls in front after Aerial's own update; bringing Aerial back")
                 goHome()
                 return
             }
@@ -2314,9 +2522,12 @@ class HomeGuardService : AccessibilityService() {
         if (aerialResumed || SystemClock.uptimeMillis() < allowStockUntil) return@Runnable
         val since = SystemClock.uptimeMillis() - broughtBackAt
         if (since < 1_000) return@Runnable
-        // Unless the viewer has opened an app since.
+        // Unless the viewer has opened an app since. Not a window of SystemUI or another package
+        // with nothing to launch: the recent apps Home opened went away under the stock launcher
+        // and sent the last window change, and the stock launcher stayed (NVIDIA SHIELD,
+        // Android 11, issue #1798: RecentsTvActivity, then tvlauncher, then a SystemUI event).
         val front = lastWindow?.first
-        if (front != null && front != packageName && front !in stockHomes) return@Runnable
+        if (front != null && front != packageName && front !in stockHomes && isApp(front)) return@Runnable
         // Up to Android 11, a Home the system handled itself holds app starts back for 5 s, and the
         // start is still to come (TCL MT5879): look once more after that rather than start twice.
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.R && aerialResumedAt < broughtBackAt && since < APP_SWITCH_HOLD_MS) {
@@ -2446,6 +2657,18 @@ class HomeGuardService : AccessibilityService() {
         /** How long the stock launcher's own start may show the firmware's SystemUI; see visitStillOpening. */
         private const val STOCK_OPENING_MS = 2_000L
         private const val WAKE_WINDOW_MS = 15_000L
+        /** How long after ADB is switched off to decide whose doing it was; see adbCheck. */
+        private const val ADB_DECIDE_DELAY_MS = 2_000L
+        /** How far back systemAwakeFor looks for the screen going on or off. */
+        private const val SCREEN_EVENT_LOOKBACK_MS = 10 * 60_000L
+        // UsageEvents.Event.SCREEN_INTERACTIVE / SCREEN_NON_INTERACTIVE, Android 9.
+        private const val SCREEN_INTERACTIVE = 15
+        private const val SCREEN_NON_INTERACTIVE = 16
+        /** How often and how many times to look for the chooser a wake leaves in front; see closeChooserAfterWake. */
+        private const val WAKE_CHOOSER_RECHECK_MS = 1_000L
+        private const val WAKE_CHOOSER_RECHECKS = 15
+        /** How recently Aerial must have been in front for the chooser to be the wake's own; see closeChooserAfterWake. */
+        private const val WAKE_CHOOSER_MS = 60_000L
         private val BOOT_RECHECKS_MS = listOf(30_000L, 45_000L)
         private const val COVERED_UNSEEN_MS = 3_000L
         private const val DEAF_AFTER_MS = 20_000L
@@ -2466,6 +2689,8 @@ class HomeGuardService : AccessibilityService() {
         private const val STOCK_HOME_SLACK_MS = 100L
         /** Xiaomi's UI boost; see uiBoostChanged. */
         private const val UI_BOOST = "mitv_fast_cur_anim_scale"
+        /** MediaTek's MonitorActivityController setting; see watchRunningPackage. */
+        private const val RUNNING_PACKAGE = "running_package_name"
         private const val XGIMI_FRAMEWORK = "com.xgimi.xgimiframeworkui"
         /** Linux input codes of a remote's Home key: KEY_HOME and KEY_HOMEPAGE; see isStrayHome. */
         private const val SCAN_KEY_HOME = 102
@@ -2758,9 +2983,14 @@ class HomeGuardService : AccessibilityService() {
             // Its elder mode's home, ElderMainActivity, is the one com.tianci.system starts on the
             // Home key once that mode is on (Skyworth 8R40_G20, RTD2852, Android 8, issue #1626;
             // persist.service.model.cls names it, see CoocaaHome.modeScreen).
+            // And the AI launcher built into this package rather than com.coocaa.aigc.home, where
+            // persist.service.homepage.* does not name it: Skyworth 8R710_A6E (rtd2885p, Android
+            // 13, issue #1787, the reporter's report) showed it as the stock launcher and the guard
+            // never took it for one. Only where the package has that activity (isActivity).
             "com.tianci.movieplatform" to listOf(
                 "com.coocaa.homepage.vast.HomePageActivity",
                 "com.ccos.cooui.movieplatform.ElderMainActivity",
+                "com.coocaa.aigc.home.home.rootpage.HomeActivity",
             ),
             // China Mobile "Mobile HD Box 6" 2024 (Skyworth E900V21F, S905L3S, Android 9): the
             // firmware starts LeJia's DesktopActivity by component at power-on and on the Home
@@ -2810,6 +3040,32 @@ class HomeGuardService : AccessibilityService() {
         fun bringAerialBack(): Boolean {
             val s = instance ?: return false
             s.handler.post { s.goHome() }
+            return true
+        }
+
+        /**
+         * Whether [sleep] can put the TV to sleep: the guard is running, on Android 9+, where
+         * GLOBAL_ACTION_LOCK_SCREEN exists. No other way is open to an app: the power key cannot be
+         * sent and goToSleep needs DEVICE_POWER.
+         */
+        val canSleep: Boolean get() = instance != null && Build.VERSION.SDK_INT >= 28
+
+        /**
+         * Puts the TV to sleep as its power key does, for the phone page's "Turn Off the TV"
+         * (issue #1615) and the Standby screensaver (#1436). GLOBAL_ACTION_LOCK_SCREEN has the
+         * system call PowerManager.goToSleep and lock (AOSP SystemActionPerformer.lockScreen); what
+         * sleep means is the firmware's: standby on most TVs, after which the power key, not any
+         * key, wakes it. Not tried on the TVs at hand: nothing could wake them again from afar.
+         * False where it cannot be done ([canSleep]).
+         */
+        fun sleep(why: String): Boolean {
+            val s = instance ?: return false
+            if (Build.VERSION.SDK_INT < 28) return false
+            DiagLog.i("sleep asked ($why)")
+            s.handler.post {
+                val done = s.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+                DiagLog.i("sleep: lock screen action ${if (done) "taken" else "refused"}")
+            }
             return true
         }
 
@@ -3011,6 +3267,11 @@ class HomeGuardService : AccessibilityService() {
                 s.goHome()
                 return true
             }
+            // The same firmware puts the chooser in front while Aerial is still starting after a
+            // boot: XGIMI H3S, 18 s of a dead remote before the boot rechecks came round
+            // (2026-11-19). A pause this early in a boot gets the look a wake gets, and only a
+            // chooser found in front is answered.
+            if (SystemClock.elapsedRealtime() < BOOT_WINDOW_MS) s.closeChooserAfterWake()
             return false
         }
     }

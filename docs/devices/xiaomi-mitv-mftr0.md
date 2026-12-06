@@ -53,6 +53,7 @@
 
 - 唤醒后 `global adb_enabled` 会被系统改成 0（`dumpsys settings` 的历史里可以看到）。
 - 开了 `keep_adb`（`KEEP_ADB=1 tools/install.sh`，或用 `ConfigReceiver` 的广播）后，守护服务监听这个设置，立刻写回 1。实测唤醒后 3 秒内 ADB 可连。
+- `keep_adb` 会被守护自己结束：亮屏使用中（开机 3 分钟后、亮屏 1 分钟后）ADB 被关，算作用户关的（#1399）。「亮屏多久」原来只看守护自己收到的 SCREEN_ON / SCREEN_OFF，户主这台 2.0 修过一次（11-17），12-02 又发现是 false，之后每次唤醒 ADB 都要手动打开（12-04 早上户主在设置里手动开的）。这台每次待机都强停 Aerial，内存里的日志跟着没了，当时怎么误判的查不到。改法（12-04）：ADB 被关后等 2 秒再判断，「亮屏多久」再和系统用量统计里最近一次 `SCREEN_INTERACTIVE` / `SCREEN_NON_INTERACTIVE` 取较短的（这台两个事件的时间就是按电源键的那一刻）；结束 keep_adb 时把时间、亮屏秒数、前台包名存进偏好 `keep_adb_ended`，诊断报告的 ADB 一行和 `ConfigReceiver` 的回复里能看到。
 
 ## 屏保
 
@@ -174,3 +175,10 @@
 - 小米显示器 MFFU1（安卓 14）和这台不同：PixelCopy 读得到影片，但 4K 时一次 0.7 秒、有时读出绿色。1.77 里一次慢复制按固件指纹记成慢（`copy_slow_read`），连带不读文件，户主切成杜比视界画质（壁纸随之换成 4K）后底板和面板的磨砂都没了，日志 `copy false, file frames stuck false`。现在慢复制只在有 TCL 解析器的电视上关文件（ARCHITECTURE 同一条 ⑦），这台日志 `TCL's extractor false`，从文件解帧，控制中心是磨砂玻璃。
 
 - 杜比视界屏保回首页（2026-11-04，#1238）：以前黑约 1.1 秒等壁纸影片；现在屏保期间在进程内用 `c2.android.avc.decoder` 解屏保影片的关键帧（不走 mediaserver，不碰屏保占着的那条视频通道），回来先显示它，影片从它接着放。实测按键进屏保时屏保第一帧有时从约 0.8 秒晚到 1.9 秒。这台现在是安卓 14（SDK 34），装包用 `31.dm`。
+
+## Android 11 / OS2 的 MFTR0（#1682，报告人 Agent 实测，2026-11-20）
+
+- 同一硬件（freeguy / mt9653）有 Android 11 / OS2（PatchWall 3.50，`OS2.0.30.0.RFTMATV`，没有 OS3 OTA）和 Android 14 / OS3（PatchWall 4.8）两种系统。我们手上这台是 Android 14。
+- Android 11 上开机和待机唤醒先恢复 PatchWall 任务，约 3 秒后守护切回 Aerial（PatchWall top-resumed → Aerial 拿焦点 3.0–3.4 秒）；Android 14 那台 PatchWall 被创建但 `NO_WINDOW`，看不到。
+- 报告人另外执行了 `cmd role add-role-holder … HOME app.orchard.tv` 和 `cmd package set-home-activity`：都返回成功，`resolve-activity` 仍是 PatchWall，但之后两次冷启动、一次被息屏强停后的唤醒肉眼都没看到 PatchWall（PatchWall 仍先 top-resumed，约 0.8 秒后 makeInvisible）。样本少，安装脚本在小米上仍不做这两步（#848）。报告人说电源键息屏 / 唤醒正常。
+- 息屏约 2 秒后小米 `killAllThirdApp` 强停不在白名单的 Aerial（`gotoSleepStayAliveProcess current:app.orchard.tv not in whitelist`），唤醒后由通知监听 / 守护拉回。这个白名单第三方加不进去。

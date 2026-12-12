@@ -229,6 +229,9 @@ Aerial 是默认桌面、守护绑定，主页键正常；但重启后一分钟�
 - **`set-home-activity app.orchard.tv/.MainActivity` 返回 Success，1 秒后固件强停、清数据并卸载了 Aerial**（`Force stopping app.orchard.tv ... clear data ... deletePackageX`）。报告人用别的包名做同样操作没被卸载，推测固件按包名有名单。所以这台**不要对 Aerial 做 set-home-activity / role**。
 - 报告人另装了第三方桌面当 HOME 再让 Aerial 守护接管，我们不推荐另装 App，这条路不进说明。
 - 2026-11-29 报告人停用锚点桌面后重测（2.16 / 2.21）：Aerial 成了 HOME，守护绑定，主页键 `Home key left to the system, Aerial being the default Home`，酷开 SLauncher 照样起 `com.ccos.cooui.movieplatform.MainActivity`，守护 0.46–0.93 秒拉回。和 8R720_A5FP（RTD2885P，安卓 13，#1836，同一个类，闪 0.2 秒）一样，是「Aerial 是默认桌面仍闪酷开桌面」那一类，`filterHomeAlways` 能挡住，按型号内置等户主定。
+- 2026-12-09 报告人后续（2.27）：守护条目消失不是固件写回首页属性引起的，而是 `com.skyworth.android.skyRMService` 回收进程、绑定掉了以后系统摘掉条目；这段时间里按主页键落在酷开。
+- **系统安装器装任何未知来源 APK 都会崩**，症状是「点了什么都没发生」：这台从 Aerial 控制中心「下载并安装」永远装不上，只能用电脑 `adb install -r` 升级（报告人用 `adb install -r -d` 升到 2.27，守护、首页属性、默认桌面都正常）。
+- 固件有按名单动态清理第三方包的机制（报告人看到一个无图标推广包被卸载后 34 秒又装回）；和 Aerial 无关，只说明 Aerial 也可能被一起清掉，守护和 `filterHomeAlways` 是仅有的自愈手段。
 - 同为酷开的 8R134_G7E（RTD2885N，安卓 11，#1729）没有这个问题：Aerial 是默认桌面、守护在跑，报的是开机不进 Aerial，等开机后的诊断。
 
 
@@ -264,3 +267,27 @@ Aerial 是默认桌面、守护绑定，主页键正常；但重启后一分钟�
 ## 8A001_J3（t5fl，安卓 9，#1855，2026-11-30 报告人 logcat）
 
 - 设了「开机时打开」（凤凰秀）后，从凤凰秀按返回，露出的是酷开桌面（Aerial 之前被 `Force stopping app.orchard.tv ... from pid 3627` 停过），守护把它当成「原桌面盖住了开机 App」又打开一次，一分钟里四次。main 上改成一次打开最多补开一次、开之后按过键就不补（`bootTargetCovered`），没在这台验证。
+
+## 8S70_E6200（55E6200，MStar，安卓 5.0.1，#1905，2026-12-05 报告人实测）
+
+- 2.24 standard 全项通过：主页键、断电重启、待机、信号源、音量亮度、屏保、手机页；狂按主页键偶尔闪酷开桌面。
+- `persist.service.homepage.pkg/cls` shell 能写，开机后被固件改回 `com.tianci.movieplatform`；实测重启时属性读得比改回早，直接进了 Aerial，时序不保证，守护兜底。
+- 安卓 5 上 `pm disable-user` 对系统包报 `Permission Denial`（shell uid 2000 改不了 uid 1000 的包）。停用系统应用本来也不是我们建议的事，这里只记现象。
+
+## 7S60_A5（m7221，安卓 8.0，1.9 GB low-RAM，#1915，2026-12-04 报告人实测）
+
+- 主页键被酷开首页抢走；device profile `{"filterHomeAlways":true}` 后主页键和开机都是 Aerial，代价是按住音量只走一格（报告人接受）。按型号内置等户主定（同 #1518 #1731 #1836 #1546）。
+- **无障碍只能由 Aerial 自己打开**：shell 写 `enabled_accessibility_services` + `accessibility_enabled 1` 读得回，但 `dumpsys accessibility` 一直 `services:{}`；授予 `WRITE_SECURE_SETTINGS` 后 Aerial 自己开才 `guard bound`。没有标准无障碍设置入口。
+- 不靠无障碍的兜底：创维设置 → 通用 → 快捷键，可把遥控器快捷键绑到 Aerial（固件自带功能）。
+- `logcat -d` 读不了（`logcat read failure`）。
+
+## 6H70_M9S（50M9S）后续（#1731，2026-12-05 报告人实测，2.21）
+
+- 首页属性的改回发生在 logd 起来之前，日志里没有 `sky_prop` 行（手工 `setprop` 会留 `sky_prop uid[2000]`）。
+- `persist.service.homepage.cls` 要写全限定类名 `app.orchard.tv.MainActivity`：固件按 `pkg + "/" + cls` 拼，写 `.MainActivity` 会让 SLauncher 抛 `ActivityNotFoundException`。
+- 酷开首页当政时 `enabled_accessibility_services` 里的守护会消失，属性改回 Aerial 后 0.3 秒内回来，两者联动。
+- 11 月下旬 `set-home-activity` 后 1 秒被卸载的现象 12 月初不再复现：同一操作成功并保持，主页键、开机都回 Aerial。报告人推测包名名单是动态下发的。
+
+## 手机上的 ADB 工具在创维上授不了权（#1896，8H42）
+
+报告人实测：手机 App 连电视 ADB 在创维上拿不到 user 0 的授权，开不了无障碍，还要用电脑 `adb`。创维装 Aerial 请用电脑跑安装命令。

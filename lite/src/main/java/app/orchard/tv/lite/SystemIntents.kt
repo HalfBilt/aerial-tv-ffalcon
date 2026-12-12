@@ -172,6 +172,12 @@ object SystemIntents {
         if (runCatching { pm.queryBroadcastReceivers(baofeng, 0) }.getOrNull().orEmpty().any { it.activityInfo.exported } &&
             runCatching { context.sendBroadcast(baofeng) }.isSuccess
         ) return true
+        // Cultraview's own source list, the panel the remote's input key shows (Guomei TV, the full
+        // app's issue #1910; the player's action below did nothing there). Only an exported one.
+        val cultraviewList = ComponentName("com.cultraview.setting", "com.cultraview.setting.SourceActivity")
+        if (runCatching { pm.getActivityInfo(cultraviewList, 0) }.getOrNull()?.exported == true &&
+            runCatching { context.startActivity(Intent(Intent.ACTION_MAIN).setComponent(cultraviewList).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+        ) return true
         // Cultraview's TV player, what the firmware's source menu opens where no inputs are
         // registered (Guomei TV, the full app's issue #1712, read from the APK, not tried).
         val cultraview = Intent("com.cultraview.common.signalsource").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -207,6 +213,17 @@ object SystemIntents {
         val mstar = Intent("com.mstar.tv.tvplayer.ui.intent.action.SOURCE_INFO").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (runCatching { pm.resolveActivity(mstar, 0)?.activityInfo }.getOrNull()?.exported == true &&
             runCatching { context.startActivity(mstar) }.isSuccess
+        ) return true
+        // Konka's TV page, on the input last used; the remote's source key switches there. What
+        // Konka TV348 (MStar, Android 4.4) showed when its owner opened the inputs (the full app's
+        // issue #1938, the reporter's dumpsys); the full app's KonkaSources opens it the same way.
+        // Not verified from Lite on that TV. Last, so no TV that opened one above changes.
+        val konka = ComponentName("com.konka.tvsettings", "com.konka.tvsettings.RootActivity")
+        if (runCatching { pm.getActivityInfo(konka, 0) }.getOrNull()?.exported == true &&
+            runCatching {
+                context.startActivity(Intent("com.konka.tvsettings.intent.action.RootActivity").setComponent(konka)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.isSuccess
         ) return true
         return false
     }

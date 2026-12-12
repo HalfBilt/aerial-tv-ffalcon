@@ -218,7 +218,6 @@ fun LiveWallpaper(
 
     fun open(): ExoPlayer {
         val quality = AerialFormats.forWallpaper(context)
-        val overHttp = Build.VERSION.SDK_INT < Build.VERSION_CODES.N
         // Where it was let go (into an app, or a screensaver's films), else the picture's own
         // moment; then the other films kept (AerialSet), in the order the screensaver plays them.
         val spot = Wallpapers.liveSpot()
@@ -263,11 +262,11 @@ fun LiveWallpaper(
                 }
             })
             live.insert = { film ->
-                addMediaItem(currentMediaItemIndex + 1, AerialStream.mediaItem(film, quality, overHttp))
+                addMediaItem(currentMediaItemIndex + 1, AerialStream.mediaItem(film, quality))
                 seekTo(currentMediaItemIndex + 1, 0L)
                 if (playbackState == Player.STATE_IDLE) prepare()
             }
-            setMediaItems(films.map { AerialStream.mediaItem(it, quality, overHttp) }, 0, if (resume != null) spot?.second ?: 0L else 0L)
+            setMediaItems(films.map { AerialStream.mediaItem(it, quality) }, 0, if (resume != null) spot?.second ?: 0L else 0L)
             surface?.let { setVideoSurfaceView(it) }
             prepare()
             live.player = this
@@ -450,7 +449,7 @@ fun LiveWallpaper(
         if (!showing || Wallpapers.screensaver != ScreensaverMode.Aerial) return@LaunchedEffect
         val saver = AerialFormats.forScreensaver(context, overWallpaper = true)
         if (saver != AerialFormats.forWallpaper(context)) {
-            AerialStream.prepareSeek(context, film, saver, Build.VERSION.SDK_INT < Build.VERSION_CODES.N)
+            AerialStream.prepareSeek(context, film, saver)
         }
     }
 
@@ -942,8 +941,12 @@ private suspend fun captureOnce(view: SurfaceView, w: Int = view.width, h: Int =
         FilmFrames.copyWasSlow()
     }
     if (unread == "green") copyLostColour = true
-    if (result != PixelCopy.SUCCESS || unread != null) DiagLog.i("wallpaper frame copy: result $result, $unread, $took ms")
-    return bitmap.takeIf { result == PixelCopy.SUCCESS && unread == null }
+    if (result != PixelCopy.SUCCESS || unread != null) {
+        DiagLog.i("wallpaper frame copy: result $result, $unread, $took ms")
+        bitmap.recycle()
+        return null
+    }
+    return bitmap
 }
 
 /**
@@ -1070,14 +1073,16 @@ private class FrameReader(private val context: android.content.Context) {
         }
         if (!quiet || frame == null) DiagLog.i("wallpaper ${if (exact) "frame" else if (nearest) "key frame" else "glass frame"} decoded: ${frame != null} in ${android.os.SystemClock.elapsedRealtime() - started} ms")
         val sized = frame?.let {
-            val sized = if (it.width == w && it.height == h) it else Bitmap.createScaledBitmap(it, w, h, true)
-            if (sized.isMutable && sized.config == Bitmap.Config.ARGB_8888) sized else sized.copy(Bitmap.Config.ARGB_8888, true)
+            val scaled = if (it.width == w && it.height == h) it else Bitmap.createScaledBitmap(it, w, h, true).also { _ -> it.recycle() }
+            if (scaled.isMutable && scaled.config == Bitmap.Config.ARGB_8888) scaled
+            else scaled.copy(Bitmap.Config.ARGB_8888, true).also { _ -> scaled.recycle() }
         }
         // The decoder can lose the colour too: on Xiaomi MiTV-MFTP0 (Android 9) the wallpaper and
         // the glass still turned green in 1.36, which reads the film's file wherever the copy of
         // the screen came back green (issue #284). Only green: a dark film's frame may well be.
         if (sized != null && unreadable(sized) == "green") {
             DiagLog.i("wallpaper decoded frame is green; not used")
+            sized.recycle()
             return null
         }
         return sized
@@ -1095,13 +1100,14 @@ private class FrameReader(private val context: android.content.Context) {
     fun close() {
         val w = worker
         runCatching { w.executor.execute { w.close() } }
+        runCatching { w.executor.shutdown() }
     }
 
     private fun retrieverFor(w: Worker, id: String): MediaMetadataRetriever? {
         if (w.openFor == id) w.retriever?.let { return it }
         w.close()
         val film = Aerials.all(context).firstOrNull { it.id == id } ?: return null
-        val url = AerialStream.url(film, AerialQuality.Hd, Build.VERSION.SDK_INT < Build.VERSION_CODES.N)
+        val url = film.url(AerialQuality.Hd)
         val started = android.os.SystemClock.elapsedRealtime()
         val mmr = open(url, ranged = urlRefused) ?: run {
             // TCL x32a0 (Android 9): the retriever fails at once on Apple's https address that
@@ -1160,7 +1166,7 @@ internal suspend fun keyFrameDecodedInApp(context: android.content.Context, id: 
     val film = Aerials.all(context).firstOrNull { it.id == id } ?: return null
     val started = android.os.SystemClock.elapsedRealtime()
     val frame = try {
-        AerialStream.keyFrame(context, film, atMs, w, h, Build.VERSION.SDK_INT < Build.VERSION_CODES.N)
+        AerialStream.keyFrame(context, film, atMs, w, h)
     } catch (e: kotlinx.coroutines.CancellationException) {
         DiagLog.i("wallpaper key frame in the app cancelled after ${android.os.SystemClock.elapsedRealtime() - started} ms")
         throw e
@@ -1373,6 +1379,8 @@ private object FilmFrames {
  * (Wallpapers.filmGlassless).
  */
 private fun fileFramesShut(context: android.content.Context): Boolean {
+    // The platform retriever cannot use the app's Apple TLS connection on Android 5 and 6.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return true
     FilmFrames.load(context)
     return FilmFrames.inAppOnly || (copySlow && FilmFrames.tclExtractor(context)) || FileFramesStuck.now(context) || FilmFrames.retrieverRefused
 }

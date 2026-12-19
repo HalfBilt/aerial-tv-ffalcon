@@ -238,6 +238,7 @@ curl -fsSL https://aerial.qust.me/install.sh | TV=192.168.1.20 bash -s restore
 | 雷鸟 | FF55S515D-E674（tcl_m7642） | Android 9 | ✅ 多屏互动安装 guard，主页键可接管；重启亮屏后先出原桌面再切入 Aerial，待机唤醒偶尔同样短暂切换（[实测与限制](docs/devices/ffalcon-55s515d.md)） |
 | 雷鸟 | 鹤 7 Pro 65R675C（tcl_mt5879_cn） | Android 11 | ✅ standard 被拒（`INSTALL_FAILED_VERIFICATION_FAILURE`），guard 走多屏互动；装好后开机组件指向 Aerial，重启直接进 Aerial，主页键回 Aerial（[#1432](https://github.com/pengchujin/aerial-tv/issues/1432)） |
 | TCL | Smart TV Pro（BeyondTV4，R51MT02） | Android 11 | ✅ 2.23 起信号源磁贴切到对应的口（固件读 `targetSource`），主页键回 Aerial（[#1878](https://github.com/pengchujin/aerial-tv/issues/1878)） |
+| TCL | Smart TV Pro（T966D5） | Android 14 | ✅ guard 版（多屏互动安装）：重启后开机第 1 秒起就是 Aerial，主页键回 Aerial，HDMI 1–4 磁贴对应正确，待机唤醒回 Aerial（[#2050](https://github.com/pengchujin/aerial-tv/issues/2050)） |
 | 雷鸟 | 55S595C Ultra、鹤 6 2025 Ultra | Android 11+ | ❌ 无线调试连不上时能装、接管不了主页键（[笔记](docs/devices/tcl-mt9655-cn.md)） |
 | 雷鸟 | 855S595C Ultra（MT9655，固件 V8-0015T11） | Android 14 | ✅ 用 USB A 对 A 线授权 ADB（C 对 A 线不行），多屏互动装 guard 版，主页键和开机都进 Aerial；重启后要重新接线 `adb tcpip 5555`（[#1473](https://github.com/pengchujin/aerial-tv/issues/1473)） |
 | 索尼 | A80J 国行、BRAVIA VH1 | Android 10 / 12 | ✅ |
@@ -299,6 +300,9 @@ curl -fsSL https://aerial.qust.me/install.sh | TV=192.168.1.20 bash -s restore
 | 长虹 | Android TV（mst838） | Android 6 | ❌ 没有 `tv_input`，列不出信号源；电视设置是盖在当前 App 上的浮层；固件不认 ADB 模拟的主页键，实体遥控器没测；户主最后卸载了（[#1531](https://github.com/pengchujin/aerial-tv/issues/1531)） |
 | 长虹 | 65D7H Ultra（MT9655） | Android 14 | ⚠️ ADB 不弹授权框；报告人用长虹自己的系统接口把 Aerial 设成默认桌面，主页键、待机唤醒正常；要在电视管家里允许 Aerial 后台运行，否则按返回会停在长虹桌面（[#1409](https://github.com/pengchujin/aerial-tv/issues/1409)） |
 | 长虹 | 65D6SMini（ZH120，hisi660） | Android 12 | ✅ 报告人用长虹自己的系统接口 `ChSystemService` 把 `persist.sys.default_launcher` 设成 Aerial，冷启动和主页键直接是 Aerial，守护正常；这台出厂时 `device_provisioned=0`，开发者选项打不开，见[长虹笔记](docs/devices/changhong-hisi660.md)；待机唤醒、音量亮度没测（[#1751](https://github.com/pengchujin/aerial-tv/issues/1751)） |
+| 长虹 | 75T50H（ZH120） | Android 12 | ⚠️ 报告人把 `persist.sys.default_launcher` 设成 Aerial（和 65D6SMini 同一个长虹属性），主页键、待机唤醒、音量亮度、航拍屏保正常；断电重启后不是 Aerial，信号源切换不正常（[#1991](https://github.com/pengchujin/aerial-tv/issues/1991)） |
+| 荣耀 | 荣耀盒子 Pro（HiTV-M1，bigfish） | Android 5.1.1 | ⚠️ 固件在待机和按主页键时强停 Aerial、解绑守护；报告人把 `boot_app_mode` 设成 `boot_launcher`、`boot_app_componentname` 设成 Aerial，并开 `guard_off_in_standby` 后，开机直接进 Aerial、主页键回 Aerial，唤醒先放约 4 秒广告，约 8 秒后回 Aerial（[#2039](https://github.com/pengchujin/aerial-tv/issues/2039)） |
+| 创维数字 | Q5044（cupid-p2） | Android 10 | ✅ 守护接管，主页键（含从系统设置）回 Aerial，断电复电、重启后回 Aerial；待机唤醒没测完，没有信号源（[#2019](https://github.com/pengchujin/aerial-tv/issues/2019)） |
 | OPPO | K9 | Android 9 | ⚠️ 要改包名才能装（[笔记](docs/devices/oppo-coloros-tv.md)） |
 | 极米 | RS20 Pro Max（XGIMI TV DOHKO，horse_popular） | Android 14 | ✅ guard 守护接管，主页键、待机唤醒、重启都回 Aerial，1.98 起 HDMI 1 / 2 一次点击直达；重启后固件收回悬浮窗授权，不影响开机进 Aerial；信号源当壁纸拿不到画面（固件只给自家播放器推流）（[#1483](https://github.com/pengchujin/aerial-tv/issues/1483)） |
 | 极米 | Z9X 4K 高亮版（goat_elegant） | Android 13 | ⚠️ 1.76 有限实测：初次显示、UID app-op 与重启前台恢复；启动画面和待机仍待验（[笔记](docs/devices/xgimi-z9x-4k.md)） |

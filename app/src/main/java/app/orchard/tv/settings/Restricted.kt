@@ -14,9 +14,12 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-/** Who the restricted Home is for. Both show only the apps chosen and let nothing be rearranged. */
+/**
+ * Who the restricted mode is for. Kids shows every app with optional per-app daily limits;
+ * Elders shows only the apps chosen. Nothing can be rearranged in either.
+ */
 enum class RestrictedKind(val key: String) {
-    /** Time limits and breaks, other apps kept away. */
+    /** Every app, with optional per-app limits and the general time rules. */
     Kids("kids"),
 
     /** Bigger tiles with every name under them; no limits unless chosen. */
@@ -37,6 +40,9 @@ sealed interface KidsLock {
 
     /** Outside the hours the TV may be watched: [RestrictedRules.startMinute] to [RestrictedRules.endMinute]. */
     data object Late : KidsLock
+
+    /** A single app used its own daily allowance. */
+    data class AppLimit(val pkg: String) : KidsLock
 }
 
 /**
@@ -162,11 +168,43 @@ object KidsTime {
     }
 }
 
+/** Per-app daily limits, kept apart from the TV so that the rules can be tested. */
+object AppLimitsTime {
+    fun limitMs(minutes: Int): Long = minutes.coerceAtLeast(0) * 60_000L
+
+    fun usedAfter(minutes: Int, usedMs: Long, watchedMs: Long): Long =
+        if (minutes <= 0 || watchedMs <= 0) usedMs.coerceAtLeast(0) else usedMs.coerceAtLeast(0) + watchedMs
+
+    /**
+     * Whether an app with [minutes] a day ([minutes] <= 0 is no limit) is over its limit at [now].
+     * [allowUntil] is the parent's allowance for this app, [globalAllowUntil] for the whole TV.
+     */
+    fun locked(minutes: Int, usedMs: Long, allowUntil: Long, globalAllowUntil: Long, now: Long): Boolean =
+        minutes > 0 && maxOf(allowUntil, globalAllowUntil) <= now && usedMs >= limitMs(minutes)
+
+    /**
+     * How long until [locked] becomes true, or null when this app has no limit. While an allowance
+     * runs, watching still counts against the limit; the app locks when the allowance ends if the
+     * limit has been reached by then, and otherwise at the day's remaining minutes.
+     */
+    fun untilLockMs(minutes: Int, usedMs: Long, allowUntil: Long, globalAllowUntil: Long, now: Long): Long? {
+        if (minutes <= 0) return null
+        val limit = limitMs(minutes)
+        val allow = maxOf(allowUntil, globalAllowUntil)
+        if (allow > now) {
+            val left = limit - usedMs
+            return if (left <= allow - now) allow - now else left
+        }
+        return (limit - usedMs).coerceAtLeast(0)
+    }
+}
+
 /**
- * Kids and Elders mode (issues #133 #604 #159 #863 #718 #1013): a Home with only the tiles chosen
- * here, nothing to rearrange, Control Center without settings, and for children optional time
- * limits. Starting it takes nothing; leaving it takes the parental PIN, and only until Aerial's
- * screensaver starts, the screen goes off or Aerial restarts ([suspended]).
+ * Kids and Elders mode (issues #133 #604 #159 #863 #718 #1013): a Home with nothing to rearrange
+ * and Control Center without settings. Kids shows every app, optionally limits one app's daily
+ * time, and keeps the general time rules; Elders shows only the tiles chosen. Starting it takes
+ * nothing; leaving it takes the parental PIN, and only until Aerial's screensaver starts, the
+ * screen goes off or Aerial restarts ([suspended]).
  *
  * The owner's own Home (order, folders, hidden apps) is never touched: the mode keeps its own list.
  * Compose state, written on the main thread only; Home Guard reads it in the same process.
@@ -199,8 +237,11 @@ object Restricted {
     /** A parent left the mode with the PIN; it comes back by itself (see [rearm]). Not kept. */
     var suspended by mutableStateOf(false); private set
 
-    /** In the mode now. */
-    val active: Boolean get() = enabled && !suspended && allowed.isNotEmpty()
+    /**
+     * In the mode now. Kids mode shows every app, so it does not need an allow-list; Elders mode
+     * still shows only the tiles picked for it.
+     */
+    val active: Boolean get() = enabled && !suspended && (kind == RestrictedKind.Kids || allowed.isNotEmpty())
 
     var usage by mutableStateOf(KidsUsage()); private set
     private var usageDay = ""
@@ -214,6 +255,18 @@ object Restricted {
 
     /** A warning for Home to show while it is in front (KidsWatch); counts up for each new one. */
     var warning by mutableStateOf<Pair<String, Long>?>(null)
+
+    /** Per-app daily minutes in Kids mode: package to minutes. 0 or absent is no limit. */
+    var appLimits by mutableStateOf<Map<String, Int>>(emptyMap()); private set
+
+    /** Today's watching per limited app, in milliseconds. */
+    var appUsedMs by mutableStateOf<Map<String, Long>>(emptyMap()); private set
+
+    /** A parent's allowance for one app, package to wall-clock end; not kept across a new day. */
+    private var appAllowUntil by mutableStateOf<Map<String, Long>>(emptyMap())
+
+    /** The app whose daily limit just ran out, for Home to name and to offer the parental PIN. */
+    var dueApp by mutableStateOf<String?>(null); private set
 
     /** Columns on Home in the mode: bigger tiles. */
     const val COLUMNS = 4
@@ -244,22 +297,52 @@ object Restricted {
             breakUntil = p.getLong("break_until", 0),
             allowUntil = p.getLong("allow_until", 0),
         )
+        appLimits = parseIntMap(p.getString("app_limits", "") ?: "")
+            .filterValues { it in 1..KidsTime.DAY }
+        appUsedMs = parseLongMap(p.getString("app_used_ms", "") ?: "")
+        appAllowUntil = parseLongMap(p.getString("app_allow_until", "") ?: "")
         rollDay(System.currentTimeMillis())
     }
 
     private fun prefs() = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    private fun parseIntMap(raw: String): Map<String, Int> =
+        raw.lineSequence().mapNotNull { line ->
+            val at = line.lastIndexOf('=')
+            if (at <= 0) null else line.substring(0, at).trim().takeIf { it.isNotEmpty() }
+                ?.let { pkg -> line.substring(at + 1).trim().toIntOrNull()?.let { pkg to it } }
+        }.toMap()
+
+    private fun parseLongMap(raw: String): Map<String, Long> =
+        raw.lineSequence().mapNotNull { line ->
+            val at = line.lastIndexOf('=')
+            if (at <= 0) null else line.substring(0, at).trim().takeIf { it.isNotEmpty() }
+                ?.let { pkg -> line.substring(at + 1).trim().toLongOrNull()?.let { pkg to it } }
+        }.toMap()
+
+    private fun encodeIntMap(map: Map<String, Int>): String =
+        map.entries.joinToString("\n") { (pkg, value) -> "$pkg=$value" }
+
+    private fun encodeLongMap(map: Map<String, Long>): String =
+        map.entries.joinToString("\n") { (pkg, value) -> "$pkg=$value" }
+
     fun chooseEnabled(on: Boolean) {
         enabled = on
         // Turned on in setup: the parent is still there; the mode starts with "Start" or by itself.
         suspended = on
+        if (!on) dueApp = null
         prefs().edit { putBoolean("enabled", on) }
     }
 
     fun chooseKind(k: RestrictedKind) {
+        if (k != kind) dueApp = null
         kind = k
         prefs().edit { putString("kind", k.key) }
     }
+
+    /** Whether [pkg] may be opened while the mode is active and not locked. */
+    fun appAllowed(pkg: String): Boolean =
+        kind == RestrictedKind.Kids || pkg in allowed || pkg in allowedPackages
 
     fun chooseAllowed(keys: List<String>) {
         allowed = keys
@@ -267,6 +350,49 @@ object Restricted {
     }
 
     fun toggleAllowed(key: String) = chooseAllowed(if (key in allowed) allowed - key else allowed + key)
+
+    /** Sets one app's daily limit, replacing any allowance left under the old limit. */
+    fun chooseAppLimit(pkg: String, minutes: Int) {
+        rollDay(System.currentTimeMillis())
+        val next = minutes.coerceIn(0, KidsTime.DAY)
+        val limits = if (next == 0) appLimits - pkg else appLimits + (pkg to next)
+        appLimits = limits
+        val allow = appAllowUntil - pkg
+        appAllowUntil = allow
+        if (dueApp == pkg) dueApp = null
+        prefs().edit {
+            putString("app_limits", encodeIntMap(limits))
+            putString("app_allow_until", encodeLongMap(allow))
+        }
+    }
+
+    /** Replaces every app limit at once (the phone page); old allowances are cleared like rules. */
+    fun chooseAppLimits(limits: Map<String, Int>) {
+        rollDay(System.currentTimeMillis())
+        val clean = limits.mapValues { (_, m) -> m.coerceIn(0, KidsTime.DAY) }
+            .filterValues { it > 0 }
+        appLimits = clean
+        appAllowUntil = emptyMap()
+        dueApp = null
+        prefs().edit {
+            putString("app_limits", encodeIntMap(clean))
+            putString("app_allow_until", "")
+        }
+    }
+
+    /** Cycles the TV's presets: none, 15, 30, 60, 120 minutes. */
+    fun cycleAppLimit(pkg: String) {
+        val presets = listOf(0, 15, 30, 60, 120)
+        val current = appLimits[pkg] ?: 0
+        // Keep a custom value set from the phone page in the cycle instead of skipping to "none".
+        val cycle = (presets + current).distinct().sorted()
+        val next = cycle[(cycle.indexOf(current) + 1) % cycle.size]
+        chooseAppLimit(pkg, next)
+    }
+
+    fun appLimit(pkg: String): Int = appLimits[pkg] ?: 0
+
+    val hasAppLimits: Boolean get() = kind == RestrictedKind.Kids && appLimits.isNotEmpty()
 
     /** The packages behind the allowed tiles and every input's player; see [allowedPackages]. */
     fun notePackages(allowedPkgs: Set<String>, players: Set<String>) {
@@ -287,7 +413,10 @@ object Restricted {
      * nothing (MiTV-MFTR0, 2026-11-02).
      */
     fun chooseRules(r: RestrictedRules) {
-        if (r != rules && usage.allowUntil > 0) saveUsage(usage.copy(allowUntil = 0))
+        if (r != rules) {
+            if (usage.allowUntil > 0) saveUsage(usage.copy(allowUntil = 0))
+            dueApp = null
+        }
         rules = r
         prefs().edit {
             putInt("weekday_minutes", r.weekdayMinutes); putInt("weekend_minutes", r.weekendMinutes)
@@ -297,7 +426,7 @@ object Restricted {
     }
 
     /** Into the mode, no PIN needed. */
-    fun start() { suspended = false }
+    fun start() { suspended = false; dueApp = null }
 
     /**
      * Out of it for now, once the PIN was right. A break being taken ends with it, as with an
@@ -306,14 +435,15 @@ object Restricted {
      */
     fun suspend() {
         suspended = true
+        dueApp = null
         if (usage.breakUntil > System.currentTimeMillis()) saveUsage(usage.copy(breakUntil = 0, continuousMs = 0))
     }
 
     /** The mode comes back by itself: Aerial's screensaver started or the screen went off. */
-    fun rearm() { if (enabled && suspended) suspended = false }
+    fun rearm() { if (enabled && suspended) { suspended = false; dueApp = null } }
 
     /** Turned off for good, from ADB when the PIN is forgotten (ConfigReceiver kids_off). */
-    fun turnOff() = chooseEnabled(false).also { suspended = false }
+    fun turnOff() = chooseEnabled(false).also { suspended = false; dueApp = null }
 
     private fun dayOf(now: Long) = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate().toString()
 
@@ -330,7 +460,24 @@ object Restricted {
             return
         }
         usageDay = day
+        appUsedMs = emptyMap()
+        appAllowUntil = emptyMap()
+        dueApp = null
+        prefs().edit {
+            putString("app_used_ms", "")
+            putString("app_allow_until", "")
+        }
         saveUsage(KidsUsage(allowUntil = usage.allowUntil.takeIf { it > now } ?: 0))
+    }
+
+    private fun saveAppUsed(map: Map<String, Long>) {
+        appUsedMs = map
+        prefs().edit { putString("app_used_ms", encodeLongMap(map)) }
+    }
+
+    private fun saveAppAllow(map: Map<String, Long>) {
+        appAllowUntil = map
+        prefs().edit { putString("app_allow_until", encodeLongMap(map)) }
     }
 
     fun saveUsage(u: KidsUsage) {
@@ -349,18 +496,82 @@ object Restricted {
         if (next != usage) saveUsage(next)
     }
 
-    /** A parent allows watching for [minutes] more, or until the end of today with null. */
-    fun allow(minutes: Int?) {
+    /** Adds [watchedMs] of watching to [pkg], when it has a daily limit in Kids mode. */
+    fun countApp(pkg: String, watchedMs: Long, now: Long) {
+        if (watchedMs <= 0 || kind != RestrictedKind.Kids) return
+        val minutes = appLimit(pkg)
+        if (minutes <= 0) return
+        rollDay(now)
+        val before = appUsedMs[pkg] ?: 0
+        val after = AppLimitsTime.usedAfter(minutes, before, watchedMs)
+        if (after != before) saveAppUsed(appUsedMs + (pkg to after))
+    }
+
+    /** Today's watching in [pkg] in milliseconds. */
+    fun appUsed(pkg: String): Long = appUsedMs[pkg] ?: 0
+
+    fun appAllowUntil(pkg: String): Long = appAllowUntil[pkg] ?: 0
+
+    /** The lock [pkg] has earned by itself, if any. */
+    fun appLockNow(pkg: String, now: Long = System.currentTimeMillis()): KidsLock? {
+        if (!active || kind != RestrictedKind.Kids) return null
+        rollDay(now)
+        val minutes = appLimit(pkg)
+        if (minutes <= 0) return null
+        if (AppLimitsTime.locked(minutes, appUsed(pkg), appAllowUntil(pkg), usage.allowUntil, now)) {
+            return KidsLock.AppLimit(pkg)
+        }
+        return null
+    }
+
+    /** Marks [pkg] as the app that just reached its limit (shown on Home). */
+    fun noteAppDue(pkg: String) {
+        if (active && kind == RestrictedKind.Kids && appLockNow(pkg) != null) dueApp = pkg
+    }
+
+    fun clearAppDue(pkg: String? = null) {
+        if (pkg == null || dueApp == pkg) dueApp = null
+    }
+
+    /** A parent lets [pkg] run for [minutes] more, or until the end of today with null. */
+    fun allowApp(pkg: String, minutes: Int?) {
         val now = System.currentTimeMillis()
         rollDay(now)
+        val until = if (minutes == null) endOfDay(now) else maxOf(now, appAllowUntil(pkg)) + minutes * 60_000L
+        saveAppAllow(appAllowUntil + (pkg to until))
+        if (dueApp == pkg) dueApp = null
+    }
+
+    /** How long [pkg] can still be watched before its own limit locks it, or null. */
+    fun untilAppLockMs(pkg: String, now: Long = System.currentTimeMillis()): Long? {
+        if (!active || kind != RestrictedKind.Kids) return null
+        rollDay(now)
+        return AppLimitsTime.untilLockMs(appLimit(pkg), appUsed(pkg), appAllowUntil(pkg), usage.allowUntil, now)
+    }
+
+    /**
+     * A parent gives the whole TV more time. With [app] set only that app's own allowance grows,
+     * for example when the parent taps "15 more minutes" on an app that just ran out.
+     */
+    fun allow(minutes: Int?, app: String? = null) {
+        val now = System.currentTimeMillis()
+        rollDay(now)
+        if (app != null) {
+            allowApp(app, minutes)
+            return
+        }
         val until = if (minutes == null) {
-            Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate().plusDays(1)
-                .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            endOfDay(now)
         } else maxOf(now, usage.allowUntil) + minutes * 60_000L
         // A break being taken is over too; the watching starts counting toward the next one again.
         saveUsage(usage.copy(allowUntil = until, breakUntil = 0, continuousMs = 0))
         lock = null
+        dueApp = null
     }
+
+    private fun endOfDay(now: Long): Long =
+        Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate().plusDays(1)
+            .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     fun lockNow(now: Long = System.currentTimeMillis()): KidsLock? {
         if (!active) return null
@@ -368,8 +579,12 @@ object Restricted {
         return KidsTime.lock(rules, usage, now)
     }
 
-    fun untilLockMs(now: Long = System.currentTimeMillis()): Long? =
-        if (!active) null else KidsTime.untilLockMs(rules, usage, now)
+    fun untilLockMs(now: Long = System.currentTimeMillis(), foreground: String? = null): Long? {
+        if (!active) return null
+        val global = KidsTime.untilLockMs(rules, usage, now)
+        val app = if (kind == RestrictedKind.Kids && foreground != null) untilAppLockMs(foreground, now) else null
+        return listOfNotNull(global, app).minOrNull()
+    }
 
     /** The day's limit, in minutes; 0 for none. */
     fun limitToday(now: Long = System.currentTimeMillis()): Int =

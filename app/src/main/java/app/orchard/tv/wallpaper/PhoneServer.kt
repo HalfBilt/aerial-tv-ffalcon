@@ -19,6 +19,7 @@ import app.orchard.tv.apps.SourceLooks
 import app.orchard.tv.apps.TileArtFactory
 import app.orchard.tv.settings.AerialSettings
 import app.orchard.tv.settings.KidsLock
+import app.orchard.tv.settings.KidsTime
 import app.orchard.tv.settings.Restricted
 import app.orchard.tv.settings.RestrictedKind
 import app.orchard.tv.settings.RestrictedRules
@@ -89,7 +90,7 @@ class PhoneServer private constructor(private val context: Context, private val 
                     json(state().put("saved", true))
                 }
                 session.method == Method.POST && path == "/api/kids/start" -> {
-                    val can = Restricted.enabled && Restricted.allowed.isNotEmpty()
+                    val can = Restricted.enabled && (Restricted.kind == RestrictedKind.Kids || Restricted.allowed.isNotEmpty())
                     if (can) onMain { Restricted.start(); KidsWatch.poke() }
                     json(state().put("saved", can))
                 }
@@ -550,7 +551,14 @@ class PhoneServer private constructor(private val context: Context, private val 
             .put("usedMin", r.usage.usedMs / 60_000L)
             .put("limitMin", r.limitToday(now))
             .put("allowUntil", r.usage.allowUntil.takeIf { it > now } ?: 0L)
-            .put("lock", when (r.lock) { is KidsLock.Break -> "break"; KidsLock.DayUsed -> "day"; KidsLock.Late -> "late"; null -> "" })
+            .put("lock", when (r.lock) {
+            is KidsLock.Break -> "break"
+                KidsLock.DayUsed -> "day"
+                KidsLock.Late -> "late"
+                is KidsLock.AppLimit -> "app"
+                null -> ""
+            })
+            .put("dueApp", r.dueApp ?: "")
             .put("startMinute", r.rules.startMinute)
             .put("endMinute", r.rules.endMinute)
             // The whole setup, for the page's editor; changing it takes the PIN.
@@ -561,9 +569,24 @@ class PhoneServer private constructor(private val context: Context, private val 
             .put("breakEvery", r.rules.breakEvery)
             .put("breakMinutes", r.rules.breakMinutes)
             .put("allowed", JSONArray(r.allowed))
+            .put("appLimits", JSONObject().apply {
+                AppCatalog.kidsCandidates.forEach { e ->
+                    val pkg = e.appPackage ?: ""
+                    val minutes = r.appLimits[pkg] ?: 0
+                    if (pkg.isNotEmpty()) put(pkg, minutes)
+                }
+            })
+            .put("appUsed", JSONObject().apply {
+                AppCatalog.kidsCandidates.forEach { e ->
+                    val pkg = e.appPackage ?: ""
+                    if (pkg.isNotEmpty()) put(pkg, (r.appUsedMs[pkg] ?: 0) / 60_000L)
+                }
+            })
             .put("candidates", JSONArray().apply {
                 AppCatalog.kidsCandidates.forEach { e ->
-                    put(JSONObject().put("key", e.key).put("label", e.label).put("source", e.source != null))
+                    put(JSONObject().put("key", e.key).put("label", e.label).put("source", e.source != null)
+                        .put("pkg", e.appPackage ?: "")
+                        .put("folder", e.folder != null))
                 }
             })
     }
@@ -586,15 +609,30 @@ class PhoneServer private constructor(private val context: Context, private val 
             breakMinutes = int("breakMinutes", current.breakMinutes),
         )
         val known = AppCatalog.kidsCandidates.mapTo(HashSet()) { it.key }
+        val knownPackages = AppCatalog.kidsCandidates.mapNotNullTo(HashSet()) { it.appPackage }
         val allowed = f["allowed"]?.split('\n')?.map { it.trim() }?.filter { it in known }?.distinct() ?: Restricted.allowed
+        val limitsField = f["appLimits"]
+        val limits = if (limitsField == null) {
+            null
+        } else limitsField.split('\n')
+            .filter { it.isNotBlank() }
+            .associate { line ->
+                val at = line.lastIndexOf('=')
+                if (at <= 0) return@associate line.trim() to -1
+                line.substring(0, at).trim() to (line.substring(at + 1).trim().toIntOrNull() ?: -1)
+            }
+        if (limits != null && limits.any { (key, v) -> key !in knownPackages || v !in 0..KidsTime.DAY }) {
+            return json(state().put("saved", false))
+        }
         val on = f["enabled"]?.let { it == "1" } ?: Restricted.enabled
         val kind = f["kind"]?.let { RestrictedKind.of(it) } ?: Restricted.kind
-        if (!rules.valid || (on && allowed.isEmpty())) return json(state().put("saved", false))
+        if (!rules.valid || (on && kind == RestrictedKind.Elders && allowed.isEmpty())) return json(state().put("saved", false))
         onMain {
             Restricted.chooseKind(kind)
-            f["block"]?.let { Restricted.chooseBlockOthers(it == "1") }
+            if (kind == RestrictedKind.Elders) f["block"]?.let { Restricted.chooseBlockOthers(it == "1") }
             Restricted.chooseRules(rules)
             Restricted.chooseAllowed(allowed)
+            if (limits != null && kind == RestrictedKind.Kids) Restricted.chooseAppLimits(limits.filterValues { it > 0 })
             if (on != Restricted.enabled) {
                 Restricted.chooseEnabled(on)
                 if (on) Restricted.start()

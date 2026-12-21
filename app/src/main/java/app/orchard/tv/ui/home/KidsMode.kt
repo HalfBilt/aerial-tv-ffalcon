@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -140,18 +141,20 @@ private fun SetupSettings(hasApps: Boolean, onStart: () -> Unit, modifier: Modif
         Column(Modifier.fillMaxWidth().smoothBackground(Color.White.copy(alpha = 0.05f), 16.dp)) {
             val kindHint = stringResource(if (kids) R.string.kids_kind_kids_hint else R.string.kids_kind_elders_hint)
             SetupRow(R.string.kids_kind, kindHint, { note = it }, first = true) {
-                // Each starts from what suits it: children have other apps kept away, older people
-                // are let through (a firmware app opened by its own key is not a mistake there).
+                // Each starts from what suits it: children see every app, older people get the
+                // allow-list (a firmware app opened by its own key is not a mistake there).
                 SmallChip(stringResource(R.string.kids_kind_kids), kids, first) {
-                    if (!kids) { Restricted.chooseKind(RestrictedKind.Kids); Restricted.chooseBlockOthers(true) }
+                    if (!kids) { Restricted.chooseKind(RestrictedKind.Kids); Restricted.chooseBlockOthers(false) }
                 }
                 SmallChip(stringResource(R.string.kids_kind_elders), !kids) {
                     if (kids) { Restricted.chooseKind(RestrictedKind.Elders); Restricted.chooseBlockOthers(false) }
                 }
             }
-            SetupRow(R.string.kids_block, stringResource(if (guard) R.string.kids_block_hint else R.string.kids_block_no_guard), { note = it }) {
-                SmallChip(stringResource(R.string.kids_block_on), Restricted.blockOthers) { Restricted.chooseBlockOthers(true) }
-                SmallChip(stringResource(R.string.kids_block_off), !Restricted.blockOthers) { Restricted.chooseBlockOthers(false) }
+            if (!kids) {
+                SetupRow(R.string.kids_block, stringResource(if (guard) R.string.kids_block_hint else R.string.kids_block_no_guard), { note = it }) {
+                    SmallChip(stringResource(R.string.kids_block_on), Restricted.blockOthers) { Restricted.chooseBlockOthers(true) }
+                    SmallChip(stringResource(R.string.kids_block_off), !Restricted.blockOthers) { Restricted.chooseBlockOthers(false) }
+                }
             }
             val minutesHint = stringResource(R.string.kids_minutes_hint)
             SetupRow(R.string.kids_weekday, minutesHint, { note = it }) {
@@ -189,10 +192,11 @@ private fun SetupSettings(hasApps: Boolean, onStart: () -> Unit, modifier: Modif
             note?.let { BasicText(it, style = Type.Caption.copy(color = Palette.TertiaryLabel), maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
         val start = stringResource(if (kids) R.string.kids_start_kids else R.string.kids_start_elders)
+        val canStart = kids || Restricted.allowed.isNotEmpty()
         Row(verticalAlignment = Alignment.CenterVertically) {
-            WideButton(start, Glyph.Kids, onClick = { if (Restricted.allowed.isNotEmpty()) onStart() })
+            WideButton(start, Glyph.Kids, onClick = { if (canStart) onStart() })
             Spacer(Modifier.width(14.dp))
-            if (Restricted.allowed.isEmpty()) {
+            if (!kids && Restricted.allowed.isEmpty()) {
                 BasicText(
                     stringResource(if (hasApps) R.string.kids_pick_first else R.string.kids_loading),
                     style = Type.Caption.copy(color = Palette.Orange), maxLines = 2,
@@ -261,9 +265,16 @@ private fun WideButton(label: String, glyph: Glyph?, focusRequester: FocusReques
     }
 }
 
-/** Every tile the mode can show; picking one puts it at the end of the mode's Home. */
+/**
+ * On the right: for children every app with an optional daily limit, cycled 0/15/30/60/120
+ * minutes on each press; for elders the tiles the mode shows, in the order picked.
+ */
 @Composable
 private fun AllowedApps(candidates: List<AppEntry>, modifier: Modifier) {
+    if (Restricted.kind == RestrictedKind.Kids) {
+        AppLimits(candidates, modifier)
+        return
+    }
     val allowed = Restricted.allowed
     Column(modifier) {
         BasicText(stringResource(R.string.kids_apps, allowed.size), style = Type.Headline)
@@ -318,6 +329,65 @@ private fun AllowedApps(candidates: List<AppEntry>, modifier: Modifier) {
     }
 }
 
+@Composable
+private fun AppLimits(candidates: List<AppEntry>, modifier: Modifier) {
+    val limits = Restricted.appLimits
+    Column(modifier) {
+        BasicText(stringResource(R.string.kids_app_limits), style = Type.Headline)
+        BasicText(
+            stringResource(R.string.kids_app_limits_hint),
+            style = Type.Caption.copy(color = Palette.SecondaryLabel),
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+        )
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+        ) {
+            val limitable = candidates.filter { it.source == null && it.folder == null }
+            limitable.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+                    row.forEach { app ->
+                        val pkg = app.appPackage ?: app.packageName
+                        run {
+                            val minutes = limits[pkg] ?: 0
+                            Pressable(
+                                onClick = { Restricted.cycleAppLimit(pkg); KidsWatch.poke() },
+                                focusedScale = 1.08f,
+                            ) { state ->
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Box {
+                                        MiniTile(app, state.focused, Modifier.size(112.dp, 63.dp))
+                                        if (minutes > 0) {
+                                            Box(
+                                                Modifier.align(Alignment.BottomEnd).padding(3.dp)
+                                                    .clip(RoundedCornerShape(8.dp)).background(Palette.Orange)
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                            ) {
+                                                BasicText(
+                                                    stringResource(R.string.kids_app_limit_badge, minutes),
+                                                    style = Type.Caption.copy(color = Color.White),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Spacer(Modifier.height(5.dp))
+                                    BasicText(
+                                        app.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        style = Type.Caption.copy(color = if (state.focused || minutes > 0) Palette.Label else Palette.SecondaryLabel),
+                                        modifier = Modifier.width(112.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /**
  * Over Home while Kids mode is locked: the day's time used, a break, or the hours the TV may be
  * watched. Nothing behind it can be reached; a parent's PIN gives more time or leaves the mode.
@@ -328,6 +398,7 @@ fun KidsLockScreen(lock: KidsLock?, pinOpen: Boolean, onParent: (onRight: () -> 
     var shown by remember { mutableStateOf(lock) }
     if (lock != null) shown = lock
     var granting by remember(lock != null) { mutableStateOf(false) }
+    val context = LocalContext.current
     BackHandler(enabled = lock != null && !pinOpen) {}
     AnimatedVisibility(
         visible = lock != null,
@@ -356,6 +427,15 @@ fun KidsLockScreen(lock: KidsLock?, pinOpen: Boolean, onParent: (onRight: () -> 
                 GlyphIcon(if (current is KidsLock.Break) Glyph.Sun else Glyph.Moon, Palette.Label, 44.dp)
                 Spacer(Modifier.height(18.dp))
                 val (title, sub) = when (current) {
+                    is KidsLock.AppLimit -> {
+                        val label = runCatching {
+                            context.packageManager.getApplicationLabel(
+                                context.packageManager.getApplicationInfo(current.pkg, 0),
+                            ).toString()
+                        }.getOrDefault(current.pkg)
+                        stringResource(R.string.kids_lock_app, label) to
+                            stringResource(R.string.kids_lock_app_sub, durationText(Restricted.appUsed(current.pkg)))
+                    }
                     KidsLock.DayUsed -> stringResource(R.string.kids_lock_day) to
                         stringResource(R.string.kids_lock_day_sub, durationText(Restricted.usage.usedMs))
                     KidsLock.Late -> stringResource(R.string.kids_lock_late) to
@@ -373,16 +453,34 @@ fun KidsLockScreen(lock: KidsLock?, pinOpen: Boolean, onParent: (onRight: () -> 
                     WideButton(stringResource(R.string.kids_parent), Glyph.Shield, focusRequester = first) {
                         onParent { granting = true }
                     }
+                    if (current is KidsLock.AppLimit) {
+                        Spacer(Modifier.height(10.dp))
+                        WideButton(stringResource(R.string.kids_app_back_home), null) {
+                            Restricted.clearAppDue()
+                        }
+                    }
                 } else {
                     BasicText(stringResource(R.string.kids_grant_title), style = Type.Headline)
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        WideButton(stringResource(R.string.kids_grant, 15), null, focusRequester = first) { Restricted.allow(15); KidsWatch.poke() }
-                        WideButton(stringResource(R.string.kids_grant, 30), null) { Restricted.allow(30); KidsWatch.poke() }
-                        WideButton(stringResource(R.string.kids_grant, 60), null) { Restricted.allow(60); KidsWatch.poke() }
-                        WideButton(stringResource(R.string.kids_grant_day), null) { Restricted.allow(null); KidsWatch.poke() }
+                        val due = (current as? KidsLock.AppLimit)?.pkg
+                        val grant = { minutes: Int? ->
+                            Restricted.allow(minutes, due)
+                            Restricted.clearAppDue()
+                            KidsWatch.poke()
+                        }
+                        WideButton(stringResource(R.string.kids_grant, 15), null, focusRequester = first) { grant(15) }
+                        WideButton(stringResource(R.string.kids_grant, 30), null) { grant(30) }
+                        WideButton(stringResource(R.string.kids_grant, 60), null) { grant(60) }
+                        WideButton(stringResource(R.string.kids_grant_day), null) { grant(null) }
                     }
                     Spacer(Modifier.height(10.dp))
+                    if (current is KidsLock.AppLimit) {
+                        WideButton(stringResource(R.string.kids_app_back_home), null) {
+                            Restricted.clearAppDue()
+                        }
+                        Spacer(Modifier.height(10.dp))
+                    }
                     WideButton(stringResource(if (Restricted.kind == RestrictedKind.Kids) R.string.cc_kids_leave else R.string.cc_elders_leave), null) { onLeave() }
                 }
             }
@@ -398,6 +496,10 @@ fun kidsTimeLine(): String? {
     val usage = Restricted.usage
     if (usage.allowUntil > now) return stringResource(R.string.cc_kids_allowed_until, clockText(usage.allowUntil))
     val limit = Restricted.limitToday(now)
-    if (limit == 0) return stringResource(R.string.cc_kids_no_limit, durationText(usage.usedMs))
+    if (limit == 0) {
+        return if (Restricted.kind == RestrictedKind.Kids && Restricted.hasAppLimits) {
+            stringResource(R.string.cc_kids_apps_limited, Restricted.appLimits.size, durationText(usage.usedMs))
+        } else stringResource(R.string.cc_kids_no_limit, durationText(usage.usedMs))
+    }
     return stringResource(R.string.cc_kids_left, durationText((limit * 60_000L - usage.usedMs).coerceAtLeast(0)))
 }

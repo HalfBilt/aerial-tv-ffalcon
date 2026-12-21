@@ -51,6 +51,10 @@ data class AppEntry(
 ) {
     val key: String get() = packageName
 
+    /** The real package that runs when this tile opens; null for folders and TV inputs. */
+    val appPackage: String? get() =
+        if (source != null || folder != null) null else shortcut?.component?.packageName ?: component.packageName
+
     fun launchIntent(): Intent {
         val carried = source?.let { Intent(it.intent) } ?: shortcut?.let { Intent(it) }
         if (carried != null) return carried

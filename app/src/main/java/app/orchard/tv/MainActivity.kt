@@ -75,6 +75,7 @@ import app.orchard.tv.ui.theme.canvasDensity
 import app.orchard.tv.ui.components.UhdCanvas
 import app.orchard.tv.settings.AerialSettings
 import app.orchard.tv.settings.Restricted
+import app.orchard.tv.settings.RestrictedKind
 import app.orchard.tv.guard.KidsWatch
 import app.orchard.tv.apps.SOURCE_KEY_PREFIX
 import app.orchard.tv.wallpaper.PhoneServer
@@ -509,10 +510,17 @@ class MainActivity : ComponentActivity() {
         val id = AerialSettings.bootSource
         val pkg = AerialSettings.bootApp
         if (id == null && pkg == null) return
-        // In Kids and Elders mode only what the mode shows.
-        if (Restricted.active && (pkg ?: (SOURCE_KEY_PREFIX + id)) !in Restricted.allowed) {
-            DiagLog.i("$reason: ${id ?: pkg} is not in Kids mode; not opening it")
-            return
+        // In Elders mode only what the mode shows. Kids mode shows every app, except one that has
+        // used its own daily time.
+        if (Restricted.active) {
+            val key = pkg ?: (SOURCE_KEY_PREFIX + id)
+            if (!Restricted.appAllowed(key) || Restricted.lock != null ||
+                (Restricted.kind == RestrictedKind.Kids && pkg != null && Restricted.appLockNow(pkg) != null)
+            ) {
+                if (pkg != null && Restricted.appLockNow(pkg) != null) Restricted.noteAppDue(pkg)
+                DiagLog.i("$reason: ${id ?: pkg} is not allowed by Kids mode; not opening it")
+                return
+            }
         }
         if (!again && SystemClock.elapsedRealtime() - bootSourceOpenedAt < 15_000) {
             // Said in the log: silent, it hid why the target stayed shut (issue #1725).
@@ -1234,10 +1242,19 @@ class MainActivity : ComponentActivity() {
 
     /** Opens an app, growing it out of its tile. */
     private fun launch(app: AppEntry, bounds: Rect?) {
-        // Kids and Elders mode shows only its own tiles, and none while locked; this is the last word.
-        if (Restricted.active && (app.key !in Restricted.allowed || Restricted.lock != null)) {
-            DiagLog.i("kids: ${app.key} not opened")
-            return
+        // Elders mode shows only its own tiles; Kids mode shows all of them. Neither opens while
+        // the mode is locked, and Kids mode keeps an app over its own daily limit closed.
+        if (Restricted.active) {
+            if (Restricted.lock != null || !Restricted.appAllowed(app.key)) {
+                DiagLog.i("kids: ${app.key} not opened")
+                return
+            }
+            val realPkg = app.appPackage
+            if (Restricted.kind == RestrictedKind.Kids && realPkg != null && Restricted.appLockNow(realPkg) != null) {
+                Restricted.noteAppDue(realPkg)
+                DiagLog.i("kids: ${app.key} over its daily limit; not opened")
+                return
+            }
         }
         // The TV's settings app behind the parental PIN as well, not only Control Center's button.
         if (AerialSettings.locked && SystemProbe.isSettingsApp(this, app.packageName)) {
@@ -1245,6 +1262,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         openedAppSinceHome = true
+        if (Restricted.active) app.appPackage?.let { KidsWatch.noteForeground(it) }
         SystemProbe.settingsTileIntent(this, app.packageName)?.let {
             open(it)
             return

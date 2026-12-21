@@ -10,6 +10,7 @@ import androidx.core.content.ContextCompat
 import app.orchard.tv.apps.SOURCE_KEY_PREFIX
 import app.orchard.tv.settings.AerialSettings
 import app.orchard.tv.settings.Restricted
+import app.orchard.tv.settings.RestrictedKind
 
 /**
  * A device switched on over HDMI-CEC (One Touch Play: a Switch put in its dock, an Apple TV woken)
@@ -38,7 +39,8 @@ object CecSwitch {
             AerialSettings.init(context)
             Restricted.init(context)
             val enabled = AerialSettings.cecSwitch
-            val restricted = Restricted.active
+            val restricted = Restricted.active &&
+                (Restricted.kind == RestrictedKind.Elders || Restricted.lock != null)
             val allowed = if (restricted) Restricted.allowed.toSet() else emptySet()
             val pending = goAsync()
             Thread {

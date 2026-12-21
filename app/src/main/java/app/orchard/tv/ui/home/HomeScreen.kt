@@ -79,6 +79,8 @@ import app.orchard.tv.WallpaperFocus
 import app.orchard.tv.R
 import app.orchard.tv.settings.AerialSettings
 import app.orchard.tv.settings.Restricted
+import app.orchard.tv.settings.RestrictedKind
+import app.orchard.tv.settings.KidsLock
 import app.orchard.tv.guard.KidsWatch
 import app.orchard.tv.apps.AppEntry
 import app.orchard.tv.ui.control.ControlCenter
@@ -321,8 +323,12 @@ fun HomeScreen(
     // The input button sits in the same top row as the pill: neither is a grid row.
     val topRowFocused = pillFocused || inputFocused
     val focusedRow = if (topRowFocused || focusedIndex < 0) 0 else focusedIndex / columns
-    // Kids mode's lock covers Home: nothing under it takes focus.
-    val kidsLock = if (Restricted.active) Restricted.lock else null
+    // Kids mode's lock covers Home: nothing under it takes focus. An app that reached its own
+    // daily limit is shown behind the PIN right here; the mode itself is not locked.
+    val kidsLock = if (!Restricted.active) null else Restricted.lock
+        ?: Restricted.dueApp?.takeIf {
+            Restricted.kind == RestrictedKind.Kids && Restricted.appLockNow(it) != null
+        }?.let { KidsLock.AppLimit(it) }
     val gridEnabled = overlay == Overlay.None && kidsLock == null
     // Something to open: Android's own inputs, or the firmware's panel where it lists none (TCL).
     val showInputButton = vm.sources.isNotEmpty() || firmwareInputPanel
@@ -1168,7 +1174,7 @@ fun HomeScreen(
             lock = kidsLock,
             pinOpen = overlay is Overlay.Pin,
             onParent = { right -> vm.overlay = Overlay.Pin(PinMode.Verify) { vm.overlay = Overlay.None; right() } },
-            onLeave = { Restricted.suspend(); KidsWatch.poke() },
+            onLeave = { Restricted.suspend(); Restricted.clearAppDue(); KidsWatch.poke() },
         )
 
         HiddenAppsSheet(

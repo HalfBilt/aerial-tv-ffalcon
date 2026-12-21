@@ -424,7 +424,7 @@ let state = null, stateJson = '';
 
 // The language: ?lang=ru in the address, else the one picked under More (kept on the phone), else the
 // first of the phone's preferred languages that has a table, else English. Keys are in KEYS, one array of texts per language.
-const KEYS = ["screensaver", "screensaver_short", "ss_aerial", "ss_photos", "ss_clock", "focus", "focus_high", "focus_standard", "weather", "city_ph", "set", "upload_label", "feedback_h", "feedback_hint", "diag_show", "diag_copy", "diag_github", "hint_aerial", "hint_photos", "hint_clock", "g_live", "g_live_sub", "g_daily", "g_daily_sub", "g_photo", "g_builtin", "g_auto", "toast_wallpaper", "aria_delete", "confirm_delete", "wx_clear", "wx_partlycloudy", "wx_cloudy", "wx_fog", "wx_rain", "wx_snow", "wx_thunder", "wx_chosen", "wx_auto_btn", "toast_auto", "wx_guessed", "wx_none", "tag_source", "aria_rename", "toast_renamed", "toast_name_reset", "toast_rename_fail", "aria_reset_icon", "toast_icon_reset", "focus_hint_standard", "focus_hint_high", "daily_title", "daily_caption", "rotate_title", "rotate_caption", "empty_photos", "add_second", "toast_tv_updated", "sending_n", "toast_added", "toast_no_photos", "toast_send_fail", "toast_city_set", "toast_city_nf", "toast_set_fail", "toast_sending_icon", "toast_icon_set", "toast_icon_bad", "diag_collecting", "toast_diag_fail", "toast_copied", "toast_copy_manual", "language", "hint_follows", "ss_videos", "hint_videos", "videos_h", "videos_upload", "videos_hint", "videos_empty", "confirm_video_delete", "toast_videos_added", "toast_video_bad", "sending_video", "hint_system", "tab_home", "tab_more", "current_wp", "cancel", "save", "name_ph", "rename_hint", "change_icon", "this_tv", "folder_count", "folder_ph", "inputs_h", "inputs_hint", "rename_hint_app", "was_named", "arrange_hint", "arrange_unready", "hidden_h", "hidden_none", "hidden_locked", "show_app", "hide_app", "to_folder", "new_folder", "out_of_folder", "ungroup", "ungroup_confirm", "folder_hint", "toast_hidden", "toast_shown", "toast_in_folder", "toast_out_folder", "toast_ungrouped", "tab_looks", "looks_title", "show_on_home", "source_device", "source_plain", "source_device_hint", "tv_model", "sw_always", "sw_always_sub", "sw_weather", "sw_saver_time", "sw_saver_time_sub", "sw_saver_place", "sw_saver_place_sub", "g_source_sub", "icon_h", "icon_library", "icon_own", "icon_custom", "toast_icon_picked", "drop_hint", "drop_sub", "drop_none", "toast_diag_paste", "kids_h", "elders_h", "kids_used", "kids_left", "kids_nolimit", "kids_allowed", "kids_lock_day", "kids_lock_late", "kids_lock_break", "kids_pin_ph", "kids_unlock", "kids_wrong", "kids_need_pin", "kids_locked_foot", "kids_add", "kids_day", "kids_leave_k", "kids_leave_e", "kids_paused", "kids_resume", "kids_min", "kids_hm", "kids_erase", "kids_hr", "kids_both", "kids_off_line", "kids_settings", "kids_no_pin", "kids_pin_foot", "ks_meta", "ks_on", "ks_on_sub", "ks_block", "ks_block_sub", "ks_block_noguard", "ks_time_h", "ks_weekday", "ks_weekend", "ks_minutes", "ks_nolimit", "ks_window", "ks_from", "ks_to", "ks_break", "ks_break_every", "ks_break_len", "ks_time_foot", "ks_apps", "ks_apps_sub", "ks_input", "ks_save", "ks_saved", "ks_invalid", "ks_for", "wx_temp", "ss_sleep", "hint_sleep", "power_off", "power_off_confirm", "power_off_done", "power_off_fail", "icon_more", "icon_more_hint", "icon_more_fail", "icon_search_ph", "icon_search_none", "toast_pinned", "toast_unpinned"];
+const KEYS = ["screensaver", "screensaver_short", "ss_aerial", "ss_photos", "ss_clock", "focus", "focus_high", "focus_standard", "weather", "city_ph", "set", "upload_label", "feedback_h", "feedback_hint", "diag_show", "diag_copy", "diag_github", "hint_aerial", "hint_photos", "hint_clock", "g_live", "g_live_sub", "g_daily", "g_daily_sub", "g_photo", "g_builtin", "g_auto", "toast_wallpaper", "aria_delete", "confirm_delete", "wx_clear", "wx_partlycloudy", "wx_cloudy", "wx_fog", "wx_rain", "wx_snow", "wx_thunder", "wx_chosen", "wx_auto_btn", "toast_auto", "wx_guessed", "wx_none", "tag_source", "aria_rename", "toast_renamed", "toast_name_reset", "toast_rename_fail", "aria_reset_icon", "toast_icon_reset", "focus_hint_standard", "focus_hint_high", "daily_title", "daily_caption", "rotate_title", "rotate_caption", "empty_photos", "add_second", "toast_tv_updated", "sending_n", "toast_added", "toast_no_photos", "toast_send_fail", "toast_city_set", "toast_city_nf", "toast_set_fail", "toast_sending_icon", "toast_icon_set", "toast_icon_bad", "diag_collecting", "toast_diag_fail", "toast_copied", "toast_copy_manual", "language", "hint_follows", "ss_videos", "hint_videos", "videos_h", "videos_upload", "videos_hint", "videos_empty", "confirm_video_delete", "toast_videos_added", "toast_video_bad", "sending_video", "hint_system", "tab_home", "tab_more", "current_wp", "cancel", "save", "name_ph", "rename_hint", "change_icon", "this_tv", "folder_count", "folder_ph", "inputs_h", "inputs_hint", "rename_hint_app", "was_named", "arrange_hint", "arrange_unready", "hidden_h", "hidden_none", "hidden_locked", "show_app", "hide_app", "to_folder", "new_folder", "out_of_folder", "ungroup", "ungroup_confirm", "folder_hint", "toast_hidden", "toast_shown", "toast_in_folder", "toast_out_folder", "toast_ungrouped", "tab_looks", "looks_title", "show_on_home", "source_device", "source_plain", "source_device_hint", "tv_model", "sw_always", "sw_always_sub", "sw_weather", "sw_saver_time", "sw_saver_time_sub", "sw_saver_place", "sw_saver_place_sub", "g_source_sub", "icon_h", "icon_library", "icon_own", "icon_custom", "toast_icon_picked", "drop_hint", "drop_sub", "drop_none", "toast_diag_paste", "kids_h", "elders_h", "kids_used", "kids_left", "kids_nolimit", "kids_allowed", "kids_lock_day", "kids_lock_late", "kids_lock_break", "kids_pin_ph", "kids_unlock", "kids_wrong", "kids_need_pin", "kids_locked_foot", "kids_add", "kids_day", "kids_leave_k", "kids_leave_e", "kids_paused", "kids_resume", "kids_min", "kids_hm", "kids_erase", "kids_hr", "kids_both", "kids_off_line", "kids_settings", "kids_no_pin", "kids_pin_foot", "ks_meta", "ks_on", "ks_on_sub", "ks_block", "ks_block_sub", "ks_block_noguard", "ks_time_h", "ks_weekday", "ks_weekend", "ks_minutes", "ks_nolimit", "ks_window", "ks_from", "ks_to", "ks_break", "ks_break_every", "ks_break_len", "ks_time_foot", "ks_apps", "ks_apps_sub", "ks_input", "ks_save", "ks_saved", "ks_invalid", "ks_for", "wx_temp", "ss_sleep", "hint_sleep", "power_off", "power_off_confirm", "power_off_done", "power_off_fail", "icon_more", "icon_more_hint", "icon_more_fail", "icon_search_ph", "icon_search_none", "toast_pinned", "toast_unpinned", "kids_app_limits", "kids_app_limits_hint", "kids_lock_app", "ks_app_limits", "ks_app_limits_sub"];
 const TEXTS = {
  "zh": [
   "屏幕保护程序",
@@ -636,7 +636,12 @@ const TEXTS = {
   "搜索 App 名称或包名",
   "没有找到。换个叫法试试，或者输入包名。",
   "已显示在主屏幕",
-  "已从主屏幕移除"
+  "已从主屏幕移除",
+  "App 每日时长",
+  "儿童模式显示所有 App。每个 App 可单独设置每日时长，时间到了要家长密码。",
+  "「{name}」的时间到了",
+  "App 每日时长",
+  "每个 App 可以单独设置每天观看分钟数；到时间后退出并需要家长密码。"
  ],
  "en": [
   "Screensaver",
@@ -848,7 +853,12 @@ const TEXTS = {
   "Search an app name or package",
   "Nothing found. Try another name for it, or its package name.",
   "Shown on Home",
-  "Removed from Home"
+  "Removed from Home",
+  "Daily App Limits",
+  "Kids mode shows all apps. Set a daily watching limit for each app; when it runs out, the app exits and asks for the parental PIN.",
+  "{name} Time Is Up",
+  "Daily App Limits",
+  "Set how many minutes each app may be watched a day; reaching the limit exits it and asks for the parental PIN."
  ],
  "ru": [
   "Заставка",
@@ -1060,7 +1070,12 @@ const TEXTS = {
   "Найти по названию или пакету",
   "Ничего не найдено. Попробуйте другое название или имя пакета.",
   "Показано на главном экране",
-  "Убрано с главного экрана"
+  "Убрано с главного экрана",
+  "Дневные лимиты приложений",
+  "Детский режим показывает все приложения. Задайте каждому дневной лимит; когда он кончается, приложение закрывается и нужен родительский PIN.",
+  "Время «{name}» вышло",
+  "Дневные лимиты приложений",
+  "Задайте, сколько минут в день можно смотреть каждое приложение; при исчерпании лимита оно закрывается и нужен родительский PIN."
  ],
  "uk": [
   "Заставка",
@@ -1272,7 +1287,12 @@ const TEXTS = {
   "Знайти за назвою або пакетом",
   "Нічого не знайдено. Спробуйте іншу назву або назву пакета.",
   "Показано на головному екрані",
-  "Прибрано з головного екрана"
+  "Прибрано з головного екрана",
+  "Денні ліміти застосунків",
+  "Дитячий режим показує всі застосунки. Задайте кожному денний ліміт; коли він вичерпано, застосунок закривається й потрібен батьківський PIN.",
+  "Час «{name}» вичерпано",
+  "Денні ліміти застосунків",
+  "Задайте, скільки хвилин на день можна дивитися кожен застосунок; після вичерпання ліміту він закривається й потрібен батьківський PIN."
  ],
  "kk": [
   "Экран қорғаушы",
@@ -1484,7 +1504,12 @@ const TEXTS = {
   "Қолданба атауын не бумасын іздеу",
   "Ештеңе табылмады. Басқа атауын не бума атауын жазып көріңіз.",
   "Басты экранда көрсетілді",
-  "Басты экраннан алынды"
+  "Басты экраннан алынды",
+  "Қолданбалардың күндік шегі",
+  "Балалар режимі барлық қолданбаны көрсетеді. Әрқайсысына күндік шек қойыңыз; уақыт бітсе, қолданба жабылады да ата-ана PIN коды сұралады.",
+  "«{name}» уақыты бітті",
+  "Қолданбалардың күндік шегі",
+  "Әр қолданбаны күніне неше минут көруге болатынын қойыңыз; шек бітсе, ол жабылады да ата-ана PIN коды сұралады."
  ]
 };
 const LANGS = Object.keys(TEXTS);
@@ -2413,6 +2438,7 @@ function minClock(m) { return Math.floor(m / 60) + ':' + String(m % 60).padStart
 function renderKids() {
   const k = state.kids || {};
   const box = $('#kidsBox');
+  const dueName = k.dueApp ? (((k.candidates || []).find(c => c.pkg === k.dueApp) || {}).label || k.dueApp) : '';
   // A TV without the mode (older Aerial) says nothing of it. Turned off, it waits under More,
   // out of the way of everyone who does not use it; on, it is the first thing on Home.
   box.hidden = !k.candidates;
@@ -2425,6 +2451,7 @@ function renderKids() {
   else if (k.lock === 'day') line = t('kids_lock_day');
   else if (k.lock === 'late') line = t('kids_lock_late', { from: minClock(k.startMinute), to: minClock(k.endMinute) });
   else if (k.lock === 'break') line = t('kids_lock_break');
+  else if (dueName) line = t('kids_lock_app', { name: dueName });
   else if (k.allowUntil) line = t('kids_allowed', { time: clockOf(k.allowUntil) });
   else if (k.limitMin) line = t('kids_left', { left: fmtMin(Math.max(0, k.limitMin - (k.usedMin || 0))) });
   else line = t('kids_nolimit');
@@ -2502,6 +2529,13 @@ function kidsSettings() {
     const gl = list();
     const on = sw(gl, t('ks_on'), t('ks_on_sub'), k.enabled);
     const block = sw(gl, t('ks_block'), t(k.guard ? 'ks_block_sub' : 'ks_block_noguard'), k.blockOthers);
+    const blockRow = block.closest('.item');
+    const syncBlock = () => {
+      blockRow.hidden = kind === 'kids';
+      block.disabled = kind === 'kids';
+      if (kind === 'kids') block.checked = false;
+    };
+    syncBlock();
 
     head('ks_time_h');
     const tl = list();
@@ -2521,38 +2555,81 @@ function kidsSettings() {
     breakOn.onchange = syncBreak; syncBreak();
     body.appendChild(el('p', 'foot', t('ks_time_foot')));
 
-    head('ks_apps');
-    const al = list();
-    const nums = {};
-    const syncNums = () => { for (const key in nums) { const n = picked.indexOf(key); nums[key].textContent = n >= 0 ? String(n + 1) : ''; } };
-    for (const c of k.candidates || []) {
-      const row = el('label', 'item');
-      const img = el('img', 'thumb'); img.alt = ''; img.loading = 'lazy'; img.src = `${base}tile/${encodeURIComponent(c.key)}`;
-      img.onerror = () => { img.style.visibility = 'hidden'; };
-      const tx = el('span', 'txt', c.label); if (c.source) tx.appendChild(el('span', 'sub', t('ks_input')));
-      const n = el('span', 'num'); nums[c.key] = n;
-      const box = el('input', 'switch'); box.type = 'checkbox'; box.checked = picked.includes(c.key); box.setAttribute('aria-label', c.label);
-      box.onchange = () => {
-        const at = picked.indexOf(c.key);
-        if (box.checked && at < 0) picked.push(c.key); else if (!box.checked && at >= 0) picked.splice(at, 1);
-        syncNums();
+    const limits = Object.assign({}, k.appLimits || {});
+    const drawApps = () => {
+      const old = body.querySelector('.kids-apps-block');
+      if (old) old.remove();
+      const block = el('div', 'kids-apps-block');
+      block.appendChild(el('h4', '', t(kind === 'kids' ? 'ks_app_limits' : 'ks_apps')));
+      const al = el('div', 'list');
+      const nums = {};
+      const syncNums = () => {
+        for (const c of k.candidates || []) {
+          if (!nums[c.key]) continue;
+          if (kind === 'kids' && !c.source && !c.folder) {
+            nums[c.key].textContent = Number(limits[c.pkg] || 0) > 0 ? limits[c.pkg] + ' ' + t('ks_minutes') : t('ks_nolimit');
+          } else {
+            const n = picked.indexOf(c.key);
+            nums[c.key].textContent = n >= 0 ? String(n + 1) : '';
+          }
+        }
       };
-      row.append(img, tx, n, box); al.appendChild(row);
-    }
-    syncNums();
-    body.appendChild(el('p', 'foot', t('ks_apps_sub')));
+      for (const c of k.candidates || []) {
+        const row = el('label', 'item');
+        const img = el('img', 'thumb'); img.alt = ''; img.loading = 'lazy'; img.src = `${base}tile/${encodeURIComponent(c.key)}`;
+        img.onerror = () => { img.style.visibility = 'hidden'; };
+        const tx = el('span', 'txt', c.label); if (c.source) tx.appendChild(el('span', 'sub', t('ks_input')));
+        const n = el('span', 'num'); nums[c.key] = n;
+        if (kind === 'kids' && !c.source && !c.folder) {
+          const box = el('select', 'ks-in');
+          const opts = Array.from(new Set([0, 15, 30, 60, 120, Number(limits[c.pkg] || 0)])).sort((a, b) => a - b);
+          opts.forEach(m => {
+            const o = el('option', '', m === 0 ? t('ks_nolimit') : (m + ' ' + t('ks_minutes')));
+            o.value = String(m); o.selected = Number(limits[c.pkg] || 0) === m; box.appendChild(o);
+          });
+          box.setAttribute('aria-label', c.label);
+          box.disabled = !c.pkg;
+          box.onchange = () => { limits[c.pkg] = Number(box.value) || 0; syncNums(); };
+          row.append(img, tx, n, box); al.appendChild(row);
+          continue;
+        }
+        if (kind === 'kids') { row.append(img, tx, n); al.appendChild(row); continue; }
+        const box = el('input', 'switch'); box.type = 'checkbox'; box.checked = picked.includes(c.key); box.setAttribute('aria-label', c.label);
+        box.onchange = () => {
+          const at = picked.indexOf(c.key);
+          if (box.checked && at < 0) picked.push(c.key); else if (!box.checked && at >= 0) picked.splice(at, 1);
+          syncNums();
+        };
+        row.append(img, tx, n, box); al.appendChild(row);
+      }
+      syncNums();
+      block.appendChild(al);
+      block.appendChild(el('p', 'foot', t(kind === 'kids' ? 'ks_app_limits_sub' : 'ks_apps_sub')));
+      body.insertBefore(block, saveBtn);
+    };
+    let saveBtn;
 
     const save = el('button', 'btn ks-save', t('ks_save')); save.style.marginTop = '16px';
+    saveBtn = save;
+    drawApps();
+    for (const v in kinds) {
+      kinds[v].onclick = () => {
+        kind = v; syncKind();
+        syncBlock();
+        drawApps();
+      };
+    }
     const mins = i => { const v = i.value.trim(); return v === '' ? '0' : String(Math.round(Number(v))); };
     const ofTime = i => { const [h, m] = (i.value || '0:0').split(':').map(Number); return String(h * 60 + m); };
     save.onclick = async () => {
       save.disabled = true;
       try {
         const next = await api('api/kids/config', {
-          kind, enabled: on.checked ? '1' : '0', block: block.checked ? '1' : '0',
+          kind, enabled: on.checked ? '1' : '0', block: kind === 'kids' ? '0' : (block.checked ? '1' : '0'),
           weekday: mins(weekday), weekend: mins(weekend),
           start: windowOn.checked ? ofTime(from) : String(k.startMinute ?? 360), end: windowOn.checked ? ofTime(to) : '0',
           breakEvery: breakOn.checked ? mins(every) : '0', breakMinutes: breakOn.checked ? mins(len) : String(k.breakMinutes || 5),
+          appLimits: kind === 'kids' ? (k.candidates || []).filter(c => c.pkg && !c.source && !c.folder).map(c => c.pkg + '=' + (Number(limits[c.pkg]) || 0)).join('\n') : '',
           allowed: picked.join('\n'),
         });
         if (next.kidsLocked) { closeSheet(); return; }

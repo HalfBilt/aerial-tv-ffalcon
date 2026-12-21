@@ -2334,6 +2334,7 @@ class HomeGuardService : AccessibilityService() {
         val before = lastWindow?.first
         if (isActivity(pkg, cls)) {
             lastWindow = pkg to cls
+            KidsWatch.noteForeground(pkg)
             if (!CecHome.active(this, pkg)) {
                 lastCecHomeUp = Long.MIN_VALUE / 2
                 handler.removeCallbacks(cecHomeHold)
@@ -2394,6 +2395,9 @@ class HomeGuardService : AccessibilityService() {
         // to Home. The stock launcher's home activity and input switches are left to the rest below.
         if (isActivity(pkg, cls) && pkg !in SOURCE_SWITCHERS && stockHomes[pkg]?.contains(cls) != true && KidsWatch.keepsAway(this, pkg)) {
             Log.i(TAG, "$pkg kept away by Kids mode; bringing Aerial back")
+            if (Restricted.kind == app.orchard.tv.settings.RestrictedKind.Kids && Restricted.appLockNow(pkg) != null) {
+                Restricted.noteAppDue(pkg)
+            }
             KidsWatch.noteKeptAway(this, pkg)
             goHome()
             return

@@ -277,11 +277,11 @@
 
     <!-- Kids and Elders mode (settings/Restricted) -->
     <string name="kids_title">Kids and Elders</string>
-    <string name="kids_hint">A Home with only the apps you pick and nothing to rearrange. Leaving it takes the parental PIN; it comes back by itself when the screensaver starts or the TV goes to sleep.</string>
+    <string name="kids_hint">Kids mode shows all apps and lets you set a daily watch limit for any app; reaching it asks for the parental PIN. Elders mode shows only the apps you pick. Leaving takes the PIN, and the mode returns when the screensaver starts or the TV sleeps.</string>
     <string name="kids_kind">For</string>
     <string name="kids_kind_kids">Kids</string>
     <string name="kids_kind_elders">Elders</string>
-    <string name="kids_kind_kids_hint">For children: time limits and breaks, and other apps kept away.</string>
+    <string name="kids_kind_kids_hint">For children: every app is shown; pick apps and how many minutes a day each may be watched. Reaching a limit exits the app and asks for the parental PIN.</string>
     <string name="kids_kind_elders_hint">For older people: bigger tiles with their names and the white focus frame, nothing to move by accident.</string>
     <string name="kids_block">Other Apps</string>
     <string name="kids_block_on">Keep Away</string>
@@ -303,6 +303,9 @@
     <string name="kids_turn_off">Turn Mode Off</string>
     <string name="kids_apps">Shown Apps · %d</string>
     <string name="kids_apps_hint">Home shows them in the order picked. Apps installed later are not added.</string>
+    <string name="kids_app_limits">Daily App Limits</string>
+    <string name="kids_app_limits_hint">All apps are shown in Kids mode. Press an app to cycle its daily limit: no limit, 15, 30, 60 or 120 minutes. When its time is up, the app exits and asks for the parental PIN. Folders cannot be limited here.</string>
+    <string name="kids_app_limit_badge">%d min</string>
     <string name="kids_sources_note">With an input picked, the remote’s input key can also switch to the TV’s other inputs: they share one player, which Aerial cannot tell apart.</string>
     <string name="kids_m">%d min</string>
     <string name="kids_h">%d h</string>
@@ -313,21 +316,26 @@
     <string name="kids_lock_late_sub">The TV is on from %1$s to %2$s.</string>
     <string name="kids_lock_break">Time for a Break</string>
     <string name="kids_lock_break_sub">Look out of the window for a while. Back in %s.</string>
+    <string name="kids_lock_app">%s Time Is Up</string>
+    <string name="kids_lock_app_sub">%s watched today. Enter the parental PIN for more time.</string>
     <string name="kids_parent">Parent</string>
+    <string name="kids_app_back_home">Back to Home</string>
     <string name="kids_grant_title">Allow More Time</string>
     <string name="kids_grant">%d More Minutes</string>
     <string name="kids_grant_day">No Limit Today</string>
     <string name="cc_kids_allowed_until">Allowed until %s</string>
     <string name="cc_kids_no_limit">No limit today · %s so far</string>
+    <string name="cc_kids_apps_limited">%1$d app limits · %2$s so far</string>
     <string name="cc_kids_left">%s left today</string>
     <string name="cc_kids_leave">Leave Kids Mode</string>
     <string name="cc_elders_leave">Leave Elders Mode</string>
     <string name="cc_kids_back">Back to Kids Mode</string>
     <string name="cc_elders_back">Back to Elders Mode</string>
     <string name="st_kids">Kids and Elders</string>
-    <string name="st_kids_hint">A Home with only the apps you pick, and time limits for children.</string>
+    <string name="st_kids_hint">Kids mode shows every app and can limit any app; Elders mode shows only the apps you pick.</string>
     <string name="kids_blocked">%s is not allowed here</string>
     <string name="kids_warn">%d min of TV left</string>
+    <string name="kids_warn_app">%1$s: %2$d min left today</string>
     <string name="kids_warn_break">A break in %d min</string>
     <string name="a11y_delete">Delete</string>
     <string name="cc_about">About Aerial</string>

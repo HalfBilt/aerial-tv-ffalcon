@@ -27,6 +27,7 @@ import app.orchard.tv.apps.folderEntry
 import app.orchard.tv.apps.sourceEntry
 import app.orchard.tv.settings.AerialSettings
 import app.orchard.tv.settings.Restricted
+import app.orchard.tv.settings.RestrictedKind
 import app.orchard.tv.system.XgimiBoost
 import app.orchard.tv.system.Brightness
 import app.orchard.tv.system.DiagLog
@@ -228,9 +229,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         // An app renamed on the phone page.
         viewModelScope.launch { snapshotFlow { AppNames.all }.drop(1).collect { if (loaded) arrange() } }
         viewModelScope.launch { snapshotFlow { AerialSettings.previewApps }.drop(1).collect { if (loaded) arrange() } }
-        // Into or out of Kids and Elders mode, or its tiles chosen: another Home.
+        // Into or out of Kids and Elders mode, or its tiles or app limits chosen: another Home.
         viewModelScope.launch {
-            snapshotFlow { listOf(Restricted.active, Restricted.enabled, Restricted.allowed, overlay == Overlay.Kids, AerialSettings.pinSet) }.drop(1).collect {
+            snapshotFlow { listOf(Restricted.active, Restricted.enabled, Restricted.kind, Restricted.allowed, Restricted.appLimits, overlay == Overlay.Kids, AerialSettings.pinSet) }.drop(1).collect {
                 if (loaded) { arrange(); prepareFaces() }
             }
         }
@@ -414,6 +415,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         AppCatalog.kidsCandidates = kidsCandidates
         if (kids) noteKidsPackages()
         apps = when {
+            Restricted.active && Restricted.kind == RestrictedKind.Kids -> kidsCandidates
             Restricted.active -> Restricted.allowed.mapNotNull { key -> kidsCandidates.firstOrNull { it.key == key } }
             else -> AerialSettings.previewApps.takeIf { it > 0 }?.let { arrangement.home.take(it) } ?: arrangement.home
         }
@@ -435,8 +437,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The packages Home Guard lets through in the mode, and the inputs' players it keeps away otherwise. */
     private fun noteKidsPackages() {
-        val allowed = kidsCandidates.filter { it.key in Restricted.allowed }
-            .mapNotNullTo(HashSet()) { e -> e.source?.let(::playerOf) ?: e.component.packageName }
+        val allowed = (if (Restricted.kind == RestrictedKind.Kids) kidsCandidates.filter { it.appPackage != null }
+            else kidsCandidates.filter { it.key in Restricted.allowed })
+            .mapNotNullTo(HashSet()) { e -> e.source?.let(::playerOf) ?: (e.appPackage ?: e.component.packageName) }
         Restricted.notePackages(allowed, sources.mapNotNullTo(HashSet(), ::playerOf))
     }
 

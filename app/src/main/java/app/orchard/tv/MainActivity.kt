@@ -971,7 +971,7 @@ class MainActivity : ComponentActivity() {
             idleHandler.removeCallbacks(startAsked)
             hideScreensaver()
         }
-        if (locked && (Restricted.breakUntil > System.currentTimeMillis() || Restricted.breakLock() != null)) {
+        if (locked) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else if (vm.resumed) {
             restartIdleTimer()

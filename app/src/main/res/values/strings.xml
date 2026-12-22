@@ -276,8 +276,8 @@
     <string name="ss_show_caption_hint">The place name bottom left on the aerial screensaver, and the picture\'s title on the photo screensaver.</string>
 
     <!-- Kids and Elders mode (settings/Restricted) -->
-    <string name="kids_title">Kids and Elders</string>
-    <string name="kids_hint">Kids mode shows all apps and lets you set a daily watch limit for any app; reaching it asks for the parental PIN. Elders mode shows only the apps you pick. Leaving takes the PIN, and the mode returns when the screensaver starts or the TV sleeps.</string>
+    <string name="kids_title">Kids Mode</string>
+    <string name="kids_hint">Keep your normal Home. Set a daily watching limit for the apps you want to limit; when the time is up, the app exits and asks for the parental PIN. Apps without a limit are not restricted.</string>
     <string name="kids_kind">For</string>
     <string name="kids_kind_kids">Kids</string>
     <string name="kids_kind_elders">Elders</string>
@@ -300,11 +300,12 @@
     <string name="kids_start_elders">Start Elders Mode</string>
     <string name="kids_pick_first">Pick at least one app on the right first.</string>
     <string name="kids_loading">The apps are still loading.</string>
-    <string name="kids_turn_off">Turn Mode Off</string>
+    <string name="kids_turn_off">Turn Off</string>
     <string name="kids_apps">Shown Apps · %d</string>
     <string name="kids_apps_hint">Home shows them in the order picked. Apps installed later are not added.</string>
     <string name="kids_app_limits">Daily App Limits</string>
-    <string name="kids_app_limits_hint">All apps are shown in Kids mode. Press an app to cycle its daily limit: no limit, 15, 30, 60 or 120 minutes. When its time is up, the app exits and asks for the parental PIN. Folders cannot be limited here.</string>
+    <string name="kids_app_limits_hint">Press an app to cycle its daily limit: no limit, 15, 30, 60 or 120 minutes. When its time is up, the app exits and asks for the parental PIN. The Home screen is not changed. Folders cannot be limited here.</string>
+    <string name="kids_app_limits_switch">Daily App Limits</string>
     <string name="kids_app_limit_badge">%d min</string>
     <string name="kids_sources_note">With an input picked, the remote’s input key can also switch to the TV’s other inputs: they share one player, which Aerial cannot tell apart.</string>
     <string name="kids_m">%d min</string>
@@ -325,15 +326,17 @@
     <string name="kids_grant_day">No Limit Today</string>
     <string name="cc_kids_allowed_until">Allowed until %s</string>
     <string name="cc_kids_no_limit">No limit today · %s so far</string>
-    <string name="cc_kids_apps_limited">%1$d app limits · %2$s so far</string>
+    <string name="cc_kids_apps_limited">%d app limits set</string>
+    <string name="cc_kids_no_limits">No app limits set</string>
+    <string name="cc_kids_next_lock">%1$d app limits · next limit in %2$s</string>
     <string name="cc_kids_left">%s left today</string>
     <string name="cc_kids_leave">Leave Kids Mode</string>
     <string name="cc_elders_leave">Leave Elders Mode</string>
     <string name="cc_kids_back">Back to Kids Mode</string>
     <string name="cc_elders_back">Back to Elders Mode</string>
-    <string name="st_kids">Kids and Elders</string>
-    <string name="st_kids_hint">Kids mode shows every app and can limit any app; Elders mode shows only the apps you pick.</string>
-    <string name="kids_blocked">%s is not allowed here</string>
+    <string name="st_kids">Kids Mode</string>
+    <string name="st_kids_hint">Keep the normal Home and set daily watching limits for selected apps only.</string>
+    <string name="kids_blocked">App limit reached</string>
     <string name="kids_warn">%d min of TV left</string>
     <string name="kids_warn_app">%1$s: %2$d min left today</string>
     <string name="kids_warn_break">A break in %d min</string>

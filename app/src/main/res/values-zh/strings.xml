@@ -275,8 +275,8 @@
     <string name="ss_show_caption_hint">航拍屏保左下角的地名，照片屏保上的图片标题。</string>
 
     <!-- Kids and Elders mode (settings/Restricted) -->
-    <string name="kids_title">儿童与长辈模式</string>
-    <string name="kids_hint">儿童模式显示所有 App，可以为任意 App 设置每天观看时长，时间到了会自动退出并需要家长密码。长辈模式只显示你选的 App。退出要输入家长密码；进屏保或电视待机后会自动回到这个模式。</string>
+    <string name="kids_title">儿童模式</string>
+    <string name="kids_hint">保留正常桌面。给需要限制的 App 设置每天观看时长；时间到了会自动退出这个 App，输入家长密码才能继续。没有设置时长的 App 不受限制。</string>
     <string name="kids_kind">给谁用</string>
     <string name="kids_kind_kids">儿童</string>
     <string name="kids_kind_elders">长辈</string>
@@ -299,11 +299,12 @@
     <string name="kids_start_elders">进入长辈模式</string>
     <string name="kids_pick_first">先在右边选至少一个 App。</string>
     <string name="kids_loading">App 还在加载。</string>
-    <string name="kids_turn_off">关闭这个模式</string>
+    <string name="kids_turn_off">关闭儿童模式</string>
     <string name="kids_apps">显示的 App · %d 个</string>
     <string name="kids_apps_hint">桌面按选择的顺序显示。以后新装的 App 不会自动加进来。</string>
     <string name="kids_app_limits">App 每日时长</string>
-    <string name="kids_app_limits_hint">儿童模式下所有 App 都显示。按一下 App 可以循环切换每日时长：不限、15、30、60、120 分钟。时间到了会自动退出这个 App，并要求输入家长密码。文件夹暂不支持单独限时。</string>
+    <string name="kids_app_limits_hint">按一下 App 可以循环切换每日时长：不限、15、30、60、120 分钟。时间到了会自动退出这个 App，需要输入家长密码。不会改变桌面布局。文件夹暂不支持单独限时。</string>
+    <string name="kids_app_limits_switch">App 每日时长</string>
     <string name="kids_app_limit_badge">%d 分钟</string>
     <string name="kids_sources_note">选了信号源以后，用遥控器的信号源键也能切到电视的其他信号源：它们共用一个播放器，Aerial 分不出来。</string>
     <string name="kids_m">%d 分钟</string>
@@ -324,15 +325,17 @@
     <string name="kids_grant_day">今天不限</string>
     <string name="cc_kids_allowed_until">家长允许看到 %s</string>
     <string name="cc_kids_no_limit">今天不限时 · 已看 %s</string>
-    <string name="cc_kids_apps_limited">已设 %1$d 个 App 限时 · 已看 %2$s</string>
+    <string name="cc_kids_apps_limited">已设 %d 个 App 限时</string>
+    <string name="cc_kids_no_limits">还没有设置 App 限时</string>
+    <string name="cc_kids_next_lock">已设 %1$d 个 App 限时 · 最快 %2$s 后到时</string>
     <string name="cc_kids_left">今天还剩 %s</string>
     <string name="cc_kids_leave">退出儿童模式</string>
     <string name="cc_elders_leave">退出长辈模式</string>
     <string name="cc_kids_back">回到儿童模式</string>
     <string name="cc_elders_back">回到长辈模式</string>
-    <string name="st_kids">儿童与长辈模式</string>
-    <string name="st_kids_hint">儿童模式显示所有 App，可为单个 App 设置观看时长；长辈模式只显示选好的 App。</string>
-    <string name="kids_blocked">「%s」不在这个模式里</string>
+    <string name="st_kids">儿童模式</string>
+    <string name="st_kids_hint">保留正常桌面，只给选中的 App 设置每日观看时长限制。</string>
+    <string name="kids_blocked">App 使用时间到了</string>
     <string name="kids_warn">还能看 %d 分钟</string>
     <string name="kids_warn_app">「%1$s」今天还能看 %2$d 分钟</string>
     <string name="kids_warn_break">%d 分钟后休息一下</string>

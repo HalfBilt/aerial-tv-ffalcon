@@ -93,9 +93,6 @@ import app.orchard.tv.Overlay
 import app.orchard.tv.R
 import app.orchard.tv.apps.SourceLooks
 import app.orchard.tv.settings.AerialSettings
-import app.orchard.tv.settings.Restricted
-import app.orchard.tv.settings.RestrictedKind
-import app.orchard.tv.ui.home.kidsTimeLine
 import app.orchard.tv.system.Brightness
 import app.orchard.tv.system.HomeStatus
 import app.orchard.tv.system.LaunchFallback
@@ -207,11 +204,7 @@ fun ControlCenter(
                         // Closing sets the page back to Main while the panel fades out; that page must
                         // not take focus from the tile Home has just put it back on.
                         when (p) {
-                            CcPage.Main -> if (Restricted.active) {
-                                KidsPage(vm, now, visible)
-                            } else {
-                                MainPage(vm, now, takeFocus = visible, focus = focus, poll = visible, onOpen = onOpen)
-                            }
+                            CcPage.Main -> MainPage(vm, now, takeFocus = visible, focus = focus, poll = visible, onOpen = onOpen)
                             CcPage.Inputs -> InputsPage(vm, visible && page == p, focusInputSettings, onOpen)
                             CcPage.InputSettings -> InputSettingsPage(vm, visible && page == p)
                             CcPage.Update -> UpdatePage(vm, visible)
@@ -221,47 +214,6 @@ fun ControlCenter(
                 }
             }
         }
-    }
-}
-
-/**
- * Control Center in Kids and Elders mode (Restricted): the time, volume and brightness, the day's
- * time left, and leaving the mode with the PIN. No inputs, network, settings or Personalize.
- */
-@Composable
-private fun KidsPage(vm: HomeViewModel, now: LocalDateTime, takeFocus: Boolean) {
-    val first = remember { FocusRequester() }
-    val context = LocalContext.current
-    val notches = remember { Brightness.notches(context) }
-    val showsVolume = remember { OutputDevice.showsVolume(context) }
-    val showsBrightness = remember { OutputDevice.showsBrightness() && !SystemProbe.hidesBrightness(context) }
-    PollBrightness(vm, notches != null, enabled = takeFocus)
-    LaunchedEffect(Unit) {
-        if (!takeFocus) return@LaunchedEffect
-        withFrameNanos { }
-        runCatching { first.requestFocus() }
-    }
-    Column {
-        BasicText(timeText(now), style = Type.SmallClock.copy(fontSize = Type.LargeTitle.fontSize * 1.05f))
-        BasicText(dateText(now), style = Type.Callout)
-        kidsTimeLine()?.let {
-            Spacer(Modifier.height(6.dp))
-            BasicText(it, style = Type.Callout.copy(color = Palette.SecondaryLabel))
-        }
-        Spacer(Modifier.height(12.dp))
-        // A box or stick has neither a panel nor, with its volume fixed, a sound level of its own (#1307).
-        if (showsVolume) {
-            VolumeRow(vm, first)
-            Spacer(Modifier.height(6.dp))
-        }
-        if (showsBrightness) BrightnessRow(vm, notches)
-        Spacer(Modifier.height(6.dp))
-        MenuRow(
-            Glyph.Shield,
-            stringResource(if (Restricted.kind == RestrictedKind.Kids) R.string.cc_kids_leave else R.string.cc_elders_leave),
-            focusRequester = first,
-            onClick = vm::leaveKidsMode,
-        )
     }
 }
 
@@ -378,14 +330,6 @@ private fun MainPage(
         if (showsBrightness) BrightnessRow(vm, notches)
 
         Spacer(Modifier.height(6.dp))
-        // A parent left Kids and Elders mode: one press back into it, no PIN.
-        if (Restricted.enabled && Restricted.suspended) {
-            MenuRow(
-                Glyph.Kids,
-                stringResource(if (Restricted.kind == RestrictedKind.Kids) R.string.cc_kids_back else R.string.cc_elders_back),
-                onClick = { Restricted.start(); vm.overlay = Overlay.None },
-            )
-        }
         // How Home looks (wallpaper, screensaver, focus style, hidden apps, weather) lives in one place.
         MenuRow(
             Glyph.Photo,

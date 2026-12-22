@@ -268,8 +268,8 @@
     <string name="ss_show_caption_hint">Назва місця зліва внизу на заставці з аерозйомкою і назва знімка на заставці з фото.</string>
 
     <!-- Kids and Elders mode (settings/Restricted) -->
-    <string name="kids_title">Діти та літні</string>
-    <string name="kids_hint">Дитячий режим показує всі застосунки й дозволяє задати кожному денний ліміт; коли він вичерпано, застосунок закривається й потрібен батьківський PIN. Режим для літніх показує лише вибрані застосунки. Вихід — за PIN; режим повертається сам після заставки або сну телевізора.</string>
+    <string name="kids_title">Дитячий режим</string>
+    <string name="kids_hint">Звичайний головний екран лишається незмінним. Задайте денний ліміт для потрібних застосунків; коли час вичерпано, застосунок закривається й просить батьківський PIN. Застосунки без ліміту не обмежуються.</string>
     <string name="kids_kind">Для кого</string>
     <string name="kids_kind_kids">Діти</string>
     <string name="kids_kind_elders">Літні</string>
@@ -296,7 +296,8 @@
     <string name="kids_apps">Застосунки · %d</string>
     <string name="kids_apps_hint">Показуються в порядку вибору. Нові застосунки самі не додаються.</string>
     <string name="kids_app_limits">Денні ліміти застосунків</string>
-    <string name="kids_app_limits_hint">У дитячому режимі видно всі застосунки. Натисніть застосунок, щоб змінити ліміт: без ліміту, 15, 30, 60 або 120 хвилин. Коли час вийде, застосунок закриється й попросить батьківський PIN. Теки тут обмежити не можна.</string>
+    <string name="kids_app_limits_hint">Натисніть застосунок, щоб вибрати денний ліміт: без ліміту, 15, 30, 60 або 120 хвилин. Коли час вийде, застосунок закриється й попросить батьківський PIN. Головний екран не змінюється. Теки тут обмежити не можна.</string>
+    <string name="kids_app_limits_switch">Денні ліміти застосунків</string>
     <string name="kids_app_limit_badge">%d хв</string>
     <string name="kids_sources_note">Якщо вибрано вхід, кнопкою входів на пульті можна перемкнутися й на інші входи телевізора: у них спільний плеєр, і Aerial їх не розрізняє.</string>
     <string name="kids_m">%d хв</string>
@@ -317,15 +318,17 @@
     <string name="kids_grant_day">Сьогодні без ліміту</string>
     <string name="cc_kids_allowed_until">Дозволено до %s</string>
     <string name="cc_kids_no_limit">Сьогодні без ліміту · вже %s</string>
-    <string name="cc_kids_apps_limited">Лімітів застосунків: %1$d · вже %2$s</string>
+    <string name="cc_kids_apps_limited">Лімітів застосунків: %d</string>
+    <string name="cc_kids_no_limits">Ліміти застосунків не задано</string>
+    <string name="cc_kids_next_lock">Лімітів: %1$d · наступний через %2$s</string>
     <string name="cc_kids_left">Сьогодні лишилося %s</string>
     <string name="cc_kids_leave">Вийти з дитячого режиму</string>
     <string name="cc_elders_leave">Вийти з режиму для літніх</string>
     <string name="cc_kids_back">Повернутися в дитячий режим</string>
     <string name="cc_elders_back">Повернутися в режим для літніх</string>
-    <string name="st_kids">Діти та літні</string>
-    <string name="st_kids_hint">Дитячий режим показує всі застосунки й може обмежити будь-який; режим для літніх показує лише вибрані.</string>
-    <string name="kids_blocked">«%s» тут недоступний</string>
+    <string name="st_kids">Дитячий режим</string>
+    <string name="st_kids_hint">Залиште звичайний головний екран і задайте денні ліміти лише вибраним застосункам.</string>
+    <string name="kids_blocked">Ліміт застосунку вичерпано</string>
     <string name="kids_warn">Лишилося %d хв</string>
     <string name="kids_warn_app">«%1$s»: лишилося %2$d хв сьогодні</string>
     <string name="kids_warn_break">Перерва за %d хв</string>

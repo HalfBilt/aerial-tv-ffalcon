@@ -268,8 +268,8 @@
     <string name="ss_show_caption_hint">Название места слева внизу на заставке с аэросъёмкой и название снимка на заставке с фото.</string>
 
     <!-- Kids and Elders mode (settings/Restricted) -->
-    <string name="kids_title">Дети и пожилые</string>
-    <string name="kids_hint">Детский режим показывает все приложения и позволяет задать дневной лимит каждому; когда он кончается, приложение закрывается и нужен родительский PIN. Режим для пожилых показывает только выбранные приложения. Выход — по PIN; режим вернётся сам после заставки или сна телевизора.</string>
+    <string name="kids_title">Детский режим</string>
+    <string name="kids_hint">Обычный главный экран остаётся прежним. Задайте дневной лимит для нужных приложений; когда время выходит, приложение закрывается и требует родительский PIN. Приложения без лимита не ограничиваются.</string>
     <string name="kids_kind">Для кого</string>
     <string name="kids_kind_kids">Дети</string>
     <string name="kids_kind_elders">Пожилые</string>
@@ -296,7 +296,8 @@
     <string name="kids_apps">Приложения · %d</string>
     <string name="kids_apps_hint">Показываются в порядке выбора. Новые приложения сами не добавляются.</string>
     <string name="kids_app_limits">Дневные лимиты приложений</string>
-    <string name="kids_app_limits_hint">В детском режиме видны все приложения. Нажмите на приложение, чтобы переключить лимит: без лимита, 15, 30, 60 или 120 минут. Когда время выйдет, приложение закроется и запросит родительский PIN. Папки здесь ограничить нельзя.</string>
+    <string name="kids_app_limits_hint">Нажмите на приложение, чтобы выбрать дневной лимит: без лимита, 15, 30, 60 или 120 минут. Когда время выйдет, приложение закроется и запросит родительский PIN. Главный экран не меняется. Папки здесь ограничить нельзя.</string>
+    <string name="kids_app_limits_switch">Дневные лимиты приложений</string>
     <string name="kids_app_limit_badge">%d мин</string>
     <string name="kids_sources_note">Если выбран вход, кнопкой входов на пульте можно переключиться и на другие входы телевизора: у них общий плеер, и Aerial их не различает.</string>
     <string name="kids_m">%d мин</string>
@@ -317,15 +318,17 @@
     <string name="kids_grant_day">Сегодня без лимита</string>
     <string name="cc_kids_allowed_until">Разрешено до %s</string>
     <string name="cc_kids_no_limit">Сегодня без лимита · уже %s</string>
-    <string name="cc_kids_apps_limited">Лимитов приложений: %1$d · уже %2$s</string>
+    <string name="cc_kids_apps_limited">Лимитов приложений: %d</string>
+    <string name="cc_kids_no_limits">Лимиты приложений не заданы</string>
+    <string name="cc_kids_next_lock">Лимитов: %1$d · следующий через %2$s</string>
     <string name="cc_kids_left">Сегодня осталось %s</string>
     <string name="cc_kids_leave">Выйти из детского режима</string>
     <string name="cc_elders_leave">Выйти из режима для пожилых</string>
     <string name="cc_kids_back">Вернуться в детский режим</string>
     <string name="cc_elders_back">Вернуться в режим для пожилых</string>
-    <string name="st_kids">Дети и пожилые</string>
-    <string name="st_kids_hint">Детский режим показывает все приложения и может ограничивать любое; режим для пожилых показывает только выбранные.</string>
-    <string name="kids_blocked">«%s» здесь недоступно</string>
+    <string name="st_kids">Детский режим</string>
+    <string name="st_kids_hint">Оставьте обычный главный экран и задайте дневные лимиты только выбранным приложениям.</string>
+    <string name="kids_blocked">Лимит приложения исчерпан</string>
     <string name="kids_warn">Осталось %d мин</string>
     <string name="kids_warn_app">«%1$s»: осталось %2$d мин сегодня</string>
     <string name="kids_warn_break">Перерыв через %d мин</string>

@@ -1,12 +1,9 @@
 package app.orchard.tv.guard
 
-import app.orchard.tv.system.Receivers
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -14,28 +11,21 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.widget.Toast
-import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import app.orchard.tv.MainActivity
 import app.orchard.tv.R
 import app.orchard.tv.dream.AerialDream
 import app.orchard.tv.settings.AerialSettings
-import app.orchard.tv.settings.KidsLock
 import app.orchard.tv.settings.Restricted
-import app.orchard.tv.settings.RestrictedKind
 import app.orchard.tv.system.DeviceProfile
 import app.orchard.tv.system.DiagLog
-import app.orchard.tv.system.SystemProbe
 
 /**
- * Kids and Elders mode while the TV is on, wherever it is (Restricted): counts the time spent in
- * apps and inputs (not on Aerial's Home or its screensaver), starts breaks, warns 5 and 1 minutes
- * before a lock, and brings Aerial back over whatever is in front once locked.
- *
- * In Kids mode every app is shown; an app over its own daily limit is kept away by Home Guard as
- * its window comes up (HomeGuardService). Without it, where usage stats may be read, the app in
- * front is looked at every few seconds instead; without either, only Home itself is limited and the
- * time is counted from Aerial's own pauses.
+ * Children's app limits while the TV is on, wherever it is (Restricted): counts the time spent in
+ * each limited app (not on Aerial's Home or its screensaver), warns 5 and 1 minutes before it is
+ * due, and brings Aerial back over that app once its daily limit is reached. Home Guard keeps a
+ * limited app away as soon as it opens again; without it, where usage stats may be read, the app
+ * in front is looked at every few seconds instead.
  *
  * Runs in Aerial's process on the main thread, started by Home and by Home Guard, whichever comes first.
  */
@@ -52,7 +42,6 @@ object KidsWatch {
     private var app: Context? = null
     private var ticking = false
     private var lastTickAt = 0L
-    private var idleMs = 0L
 
     /** The last warning's step (5 or 1 minutes), so each is said once; 0 when none is due. */
     private var warnedStep = 0
@@ -84,13 +73,6 @@ object KidsWatch {
             if (app != null) handler.post { tick() }
         }
 
-    private val screenOff = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            // A parent who left the mode is gone once the TV sleeps.
-            Restricted.rearm()
-        }
-    }
-
     private val loop = Runnable { tickAndPlan() }
 
     fun start(context: Context) {
@@ -98,12 +80,11 @@ object KidsWatch {
             app = context.applicationContext
             AerialSettings.init(context)
             Restricted.init(context)
-            Receivers.register(app!!, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
         }
         poke()
     }
 
-    /** The mode or its rules changed: look again now, and keep looking while it is on. */
+    /** The app limits changed: look again now, and keep looking while any limit is set. */
     fun poke() {
         if (app == null) return
         handler.removeCallbacks(loop)
@@ -112,14 +93,13 @@ object KidsWatch {
 
     private fun tickAndPlan() {
         tick()
-        if (!Restricted.enabled) {
+        if (!Restricted.active) {
             ticking = false
-            Restricted.lock = null
             return
         }
         ticking = true
         handler.removeCallbacks(loop)
-        handler.postDelayed(loop, if (watchesUsage() || (Restricted.hasAppLimits && !homeInFront)) USAGE_TICK_MS else TICK_MS)
+        handler.postDelayed(loop, if (watchesUsage() || !homeInFront) USAGE_TICK_MS else TICK_MS)
     }
 
     private fun tick() {
@@ -136,10 +116,8 @@ object KidsWatch {
             foregroundAt = at
         }
         if (watching) {
-            idleMs = 0
             // A gap longer than two ticks is the process held up (standby), not watching.
             val watched = since.coerceAtMost(2 * TICK_MS)
-            Restricted.count(watched, 0, now)
             if (front != null) {
                 // A switch partway through the gap belongs mostly to the app that was in front.
                 val before = (foregroundAt - lastTickAt).coerceIn(0, watched)
@@ -153,33 +131,28 @@ object KidsWatch {
             }
             lastCountedFront = front
         } else {
-            idleMs += since
-            Restricted.count(0, idleMs, now)
             lastCountedFront = null
         }
 
-        val lock = Restricted.lockNow(now)
-        if (lock != Restricted.lock) DiagLog.i("kids: ${lockName(lock)}${if (lock == null) unlockedBy(now) else ""}")
-        Restricted.lock = lock
-        if (lock != null && interactive && !homeInFront) bringBack(ctx, "locked (${lockName(lock)})")
-        if (watching && Restricted.kind == RestrictedKind.Kids && front != null && front != ctx.packageName &&
+        if (watching && front != null && front != ctx.packageName &&
             Restricted.appLockNow(front, now) != null
         ) {
             Restricted.noteAppDue(front)
             if (interactive) bringBack(ctx, "${appLabel(ctx, front)} limit reached")
         }
 
-        if (watching && lock == null && Restricted.kind == RestrictedKind.Kids) warnIfDue(ctx, now, front) else if (lock != null) warnedStep = 0
+        if (watching) warnIfDue(ctx, now, front)
         if (watching && watchesUsage()) keepAwayByUsage(ctx)
     }
 
     private fun warnIfDue(ctx: Context, now: Long, front: String?) {
-        if (front != null && Restricted.appLockNow(front, now) != null) {
+        if (front == null || front == ctx.packageName) return
+        if (Restricted.appLockNow(front, now) != null) {
             warnedStep = 0
             lastWarnedPkg = front
             return
         }
-        val until = Restricted.untilLockMs(now, front)
+        val until = Restricted.untilAppLockMs(front, now)
         val step = when {
             until == null || until > 5 * 60_000L -> 0
             until > 60_000L -> 5
@@ -187,16 +160,7 @@ object KidsWatch {
         }
         if (step != 0 && (warnedStep == 0 || step < warnedStep || lastWarnedPkg != front)) {
             val minutes = ((until!! + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
-            val rules = Restricted.rules
-            val usage = Restricted.usage
-            val toBreak = rules.breakEvery > 0 && usage.allowUntil <= now &&
-                rules.breakEvery * 60_000L - usage.continuousMs == until
-            val appLimit = if (front != null && Restricted.untilAppLockMs(front, now) == until && !toBreak) front else null
-            val text = if (appLimit != null) {
-                ctx.getString(R.string.kids_warn_app, appLabel(ctx, appLimit), minutes)
-            } else {
-                ctx.getString(if (toBreak) R.string.kids_warn_break else R.string.kids_warn, minutes)
-            }
+            val text = ctx.getString(R.string.kids_warn_app, appLabel(ctx, front), minutes)
             warn(ctx, text)
         }
         warnedStep = step
@@ -225,35 +189,15 @@ object KidsWatch {
             .onFailure { DiagLog.i("kids: could not bring Aerial back: $it") }
     }
 
-    private val appCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     private val usageWorker by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "AerialKidsUsage").apply { isDaemon = true } } }
     private val usageQueryInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
 
-    fun clearAppCache() { appCache.clear() }
-
-    /**
-     * Whether the mode keeps [pkg] off the screen: once locked every app, else whatever is not
-     * allowed, when it is an app (it has a launcher entry), the TV's settings or an input's player.
-     * Dialogs, keyboards, permission prompts and the system's own windows go through.
-     */
+    /** Whether [pkg] is over its own daily limit and must be kept away. */
     fun keepsAway(ctx: Context, pkg: String): Boolean {
         if (!Restricted.active || pkg == ctx.packageName) return false
         if (pkg == keyboard(ctx)) return false
-        // In Kids mode every launcher app is shown; only an app over its own daily limit is kept
-        // away, plus anything when the whole mode is locked by the general rules.
-        if (Restricted.kind == RestrictedKind.Kids) {
-            if (Restricted.lock == null) return Restricted.appLockNow(pkg) != null
-            return pkg in Restricted.sourcePlayers || SystemProbe.isSettingsApp(ctx, pkg) || appCache.getOrPut(pkg) {
-                val pm = ctx.packageManager
-                runCatching { pm.getLeanbackLaunchIntentForPackage(pkg) != null || pm.getLaunchIntentForPackage(pkg) != null }.getOrDefault(false)
-            }
-        }
-        if (Restricted.lock == null && (!Restricted.blockOthers || pkg in Restricted.allowedPackages)) return false
-        if (Restricted.lock == null && bootStockHold(ctx, pkg)) return false
-        return pkg in Restricted.sourcePlayers || SystemProbe.isSettingsApp(ctx, pkg) || appCache.getOrPut(pkg) {
-            val pm = ctx.packageManager
-            runCatching { pm.getLeanbackLaunchIntentForPackage(pkg) != null || pm.getLaunchIntentForPackage(pkg) != null }.getOrDefault(false)
-        }
+        if (bootStockHold(ctx, pkg)) return false
+        return Restricted.appLockNow(pkg) != null
     }
 
     /**
@@ -278,15 +222,13 @@ object KidsWatch {
 
     /** Home Guard said it kept [pkg] away: Home names it. */
     fun noteKeptAway(ctx: Context, pkg: String) {
-        val label = runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
         DiagLog.i("kids: kept $pkg away")
-        // Locked, the lock screen says why; naming the app would only add to it.
-        if (Restricted.lock == null) Restricted.blocked = label to SystemClock.uptimeMillis()
+        Restricted.noteAppDue(pkg)
     }
 
     /** Without Home Guard, usage stats say what is in front. */
     private fun watchesUsage(): Boolean =
-        Restricted.active && (Restricted.blockOthers || Restricted.lock != null || (Restricted.hasAppLimits && Restricted.kind == RestrictedKind.Kids)) && !HomeGuardService.isRunning &&
+        Restricted.active && !HomeGuardService.isRunning &&
             !homeInFront && app?.let { HomeGuardService.usageStatsAllowed(it) } == true
 
     private fun keepAwayByUsage(ctx: Context) {
@@ -301,7 +243,7 @@ object KidsWatch {
             if (front != null) {
                 handler.post {
                     if (!watchesUsage()) return@post
-                    if (Restricted.kind == RestrictedKind.Kids && !homeInFront) {
+                    if (!homeInFront) {
                         noteForeground(front)
                         return@post
                     }
@@ -333,29 +275,10 @@ object KidsWatch {
         last
     }.getOrNull()
 
-    /** Spelled out: R8 renames the classes. */
-    private fun lockName(lock: KidsLock?) = when (lock) {
-        is KidsLock.Break -> "break"
-        KidsLock.DayUsed -> "day used"
-        KidsLock.Late -> "late"
-        is KidsLock.AppLimit -> "app limit ${lock.pkg}"
-        null -> "unlocked"
-    }
-
-    /** Why a lock went: a parent's allowance or the mode left with the PIN look alike otherwise (issue #1724). */
-    private fun unlockedBy(now: Long): String = when {
-        !Restricted.active -> " (mode left)"
-        Restricted.usage.allowUntil > now -> " (allowed for ${(Restricted.usage.allowUntil - now + 59_999) / 60_000} min)"
-        else -> ""
-    }
-
     /** What the lock says, for the diagnostics. */
     fun diagnosticState(): String {
         val r = Restricted
-        if (!r.enabled) return "Kids mode off"
-        val lock = lockName(r.lock)
-        return "Kids mode ${r.kind.key} active=${r.active} allowed=${r.allowed.size} block=${r.blockOthers} " +
-            "appLimits=${r.appLimits.size} due=${r.dueApp ?: "none"} rules=${r.rules} " +
-            "used=${r.usage.usedMs / 60_000} min continuous=${r.usage.continuousMs / 60_000} min lock=$lock ticking=$ticking"
+        if (!r.active) return "Kids mode off"
+        return "Kids mode active appLimits=${r.appLimits.size} due=${r.dueApp ?: "none"} ticking=$ticking"
     }
 }

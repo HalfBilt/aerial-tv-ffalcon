@@ -27,7 +27,6 @@ import app.orchard.tv.apps.folderEntry
 import app.orchard.tv.apps.sourceEntry
 import app.orchard.tv.settings.AerialSettings
 import app.orchard.tv.settings.Restricted
-import app.orchard.tv.settings.RestrictedKind
 import app.orchard.tv.system.XgimiBoost
 import app.orchard.tv.system.Brightness
 import app.orchard.tv.system.DiagLog
@@ -69,7 +68,7 @@ sealed interface Overlay {
     data object HiddenApps : Overlay
     data class Wallpaper(val focus: WallpaperFocus = WallpaperFocus.Default) : Overlay
     data class Pin(val mode: PinMode, val onDone: () -> Unit) : Overlay
-    /** Setting up Kids and Elders mode (Restricted), from Personalize. */
+    /** Setting up Children's app limits (Restricted), from Personalize. */
     data object Kids : Overlay
 }
 
@@ -97,9 +96,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     var hiddenApps by mutableStateOf<List<AppEntry>>(emptyList()); private set
 
     /**
-     * Every tile Kids and Elders mode can show, in the owner's Home order: Home's apps with each
-     * folder's in its place, the hidden apps, then the inputs not pinned to Home. Only filled while
-     * the mode is on or being set up.
+     * Every app that can have a daily limit, in the owner's Home order: Home's apps with each
+     * folder's in its place, the hidden apps, then the inputs not pinned to Home. Filled while
+     * limits are set, the setup is open, or a parental PIN exists for the phone page.
      */
     var kidsCandidates by mutableStateOf<List<AppEntry>>(emptyList()); private set
 
@@ -229,18 +228,14 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         // An app renamed on the phone page.
         viewModelScope.launch { snapshotFlow { AppNames.all }.drop(1).collect { if (loaded) arrange() } }
         viewModelScope.launch { snapshotFlow { AerialSettings.previewApps }.drop(1).collect { if (loaded) arrange() } }
-        // Into or out of Kids and Elders mode, or its tiles or app limits chosen: another Home.
+        // Into or out of Kids mode, or app limits chosen: Home stays the same, the phone's list
+        // may change.
         viewModelScope.launch {
-            snapshotFlow { listOf(Restricted.active, Restricted.enabled, Restricted.kind, Restricted.allowed, Restricted.appLimits, overlay == Overlay.Kids, AerialSettings.pinSet) }.drop(1).collect {
-                if (loaded) { arrange(); prepareFaces() }
+            snapshotFlow { listOf(Restricted.appLimits, overlay == Overlay.Kids, AerialSettings.pinSet) }.drop(1).collect {
+                if (loaded) arrange()
             }
         }
-        // What the mode keeps away or warns of, said at the top of Home.
-        viewModelScope.launch {
-            snapshotFlow { Restricted.blocked }.drop(1).collect { b ->
-                if (b != null) notify(context.getString(R.string.kids_blocked, b.first), Glyph.Kids)
-            }
-        }
+        // What the mode warns of, said at the top of Home.
         viewModelScope.launch { snapshotFlow { Restricted.warning }.drop(1).collect { w -> if (w != null) notify(w.first, Glyph.Kids) } }
         // Another number of apps a row: the artwork again if four a row wants it larger, else
         // every face at the new size, before the tiles draw them.
@@ -406,19 +401,14 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             folderEntry(folder, art)
         }
         // With a PIN set the phone page can set the mode up too.
-        val kids = Restricted.enabled || overlay == Overlay.Kids || AerialSettings.pinSet
+        val kids = Restricted.active || overlay == Overlay.Kids || AerialSettings.pinSet
         kidsCandidates = if (!kids) emptyList() else {
             val unpinned = shownSources.filter { it.id !in AerialSettings.pinnedSources }.map { sourceEntry(context, it) }
             arrangement.home.flatMap { e -> e.folder?.let { arrangement.folders[it.id].orEmpty() } ?: listOf(e) } +
                 arrangement.hidden + unpinned
         }
         AppCatalog.kidsCandidates = kidsCandidates
-        if (kids) noteKidsPackages()
-        apps = when {
-            Restricted.active && Restricted.kind == RestrictedKind.Kids -> kidsCandidates
-            Restricted.active -> Restricted.allowed.mapNotNull { key -> kidsCandidates.firstOrNull { it.key == key } }
-            else -> AerialSettings.previewApps.takeIf { it > 0 }?.let { arrangement.home.take(it) } ?: arrangement.home
-        }
+        apps = AerialSettings.previewApps.takeIf { it > 0 }?.let { arrangement.home.take(it) } ?: arrangement.home
         AppCatalog.home = arrangement.home
         AppCatalog.folderApps = arrangement.folders
         AppCatalog.hiddenApps = arrangement.hidden
@@ -427,36 +417,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         hiddenApps = arrangement.hidden
     }
 
-    /** Each input intent's player package, by the intent's URI: resolving it is a PackageManager query. */
-    private val players = HashMap<String, String?>()
-
-    private fun playerOf(source: TvSource): String? = players.getOrPut(source.intent.toUri(0)) {
-        source.intent.component?.packageName
-            ?: runCatching { context.packageManager.resolveActivity(source.intent, 0)?.activityInfo?.packageName }.getOrNull()
-    }
-
-    /** The packages Home Guard lets through in the mode, and the inputs' players it keeps away otherwise. */
-    private fun noteKidsPackages() {
-        val allowed = (if (Restricted.kind == RestrictedKind.Kids) kidsCandidates.filter { it.appPackage != null }
-            else kidsCandidates.filter { it.key in Restricted.allowed })
-            .mapNotNullTo(HashSet()) { e -> e.source?.let(::playerOf) ?: (e.appPackage ?: e.component.packageName) }
-        Restricted.notePackages(allowed, sources.mapNotNullTo(HashSet(), ::playerOf))
-    }
-
-    /**
-     * Leaves Kids and Elders mode for now, once the PIN is right; it comes back by itself. The PIN
-     * also unlocks the rest, as any PIN entry does: the parent who just typed it was asked again on
-     * opening Settings right after (issue #718). Locked again as ever, on an app, the screensaver,
-     * standby or Home.
-     */
-    fun leaveKidsMode() {
-        overlay = Overlay.Pin(PinMode.Unlock) {
-            Restricted.suspend()
-            overlay = Overlay.None
-        }
-    }
-
-    /** Opens the mode's setup: with the PIN, or choosing one first, since leaving the mode needs it. */
+    /** Opens the app-limit setup: with the PIN, or choosing one first, since leaving needs it. */
     fun setUpKidsMode() {
         if (!AerialSettings.pinSet) overlay = Overlay.Pin(PinMode.Create) { overlay = Overlay.Kids }
         else whenUnlocked { overlay = Overlay.Kids }

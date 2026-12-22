@@ -18,11 +18,8 @@ import app.orchard.tv.apps.SourceDevice
 import app.orchard.tv.apps.SourceLooks
 import app.orchard.tv.apps.TileArtFactory
 import app.orchard.tv.settings.AerialSettings
-import app.orchard.tv.settings.KidsLock
-import app.orchard.tv.settings.KidsTime
 import app.orchard.tv.settings.Restricted
-import app.orchard.tv.settings.RestrictedKind
-import app.orchard.tv.settings.RestrictedRules
+import app.orchard.tv.settings.AppLimitsTime
 import app.orchard.tv.guard.HomeGuardService
 import app.orchard.tv.guard.KidsWatch
 import android.os.SystemClock
@@ -66,12 +63,11 @@ class PhoneServer private constructor(private val context: Context, private val 
             if (session.method == Method.POST && badOrigin(session)) {
                 return text(Response.Status.FORBIDDEN, "Forbidden")
             }
-            // In Kids and Elders mode the page changes nothing without the parental PIN: anyone on
-            // the network with the address (a child with a phone) could otherwise undo the mode.
-            // The page sends it with each change once it is entered (header X-Aerial-Pin).
-            // Turning the TV off undoes nothing, and is what a parent away from it may want most.
-            if (session.method == Method.POST && path != "/api/kids/unlock" && path != "/api/power/off" && (Restricted.active || path.startsWith("/api/kids/")) &&
-                path != "/api/kids/start" && !pinOk(session.headers["x-aerial-pin"])
+            // App limits change only with the parental PIN: anyone on the network with the address
+            // (a child with a phone) could otherwise undo them. The page sends the PIN once entered
+            // in the X-Aerial-Pin header. Turning the TV off changes no limit.
+            if (session.method == Method.POST && path != "/api/kids/unlock" && path != "/api/power/off" &&
+                path.startsWith("/api/kids/") && !pinOk(session.headers["x-aerial-pin"])
             ) return json(state().put("saved", false).put("kidsLocked", true))
             when {
                 path == "/" -> newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", page())
@@ -80,20 +76,14 @@ class PhoneServer private constructor(private val context: Context, private val 
                     json(state().put("saved", ok).put("pinRight", ok))
                 }
                 session.method == Method.POST && path == "/api/kids/allow" -> {
-                    val minutes = form(session)["minutes"]?.toIntOrNull()
-                    onMain { Restricted.allow(minutes?.takeIf { it > 0 }); KidsWatch.poke() }
-                    json(state().put("saved", true))
-                }
-                session.method == Method.POST && path == "/api/kids/config" -> kidsConfig(form(session))
-                session.method == Method.POST && path == "/api/kids/leave" -> {
-                    onMain { Restricted.suspend(); KidsWatch.poke() }
-                    json(state().put("saved", true))
-                }
-                session.method == Method.POST && path == "/api/kids/start" -> {
-                    val can = Restricted.enabled && (Restricted.kind == RestrictedKind.Kids || Restricted.allowed.isNotEmpty())
-                    if (can) onMain { Restricted.start(); KidsWatch.poke() }
+                    val f = form(session)
+                    val pkg = f["app"].orEmpty()
+                    val minutes = f["minutes"]?.toIntOrNull()
+                    val can = Restricted.appLimit(pkg) > 0 && (minutes == null || minutes >= 0)
+                    if (can) onMain { Restricted.allow(minutes?.takeIf { it > 0 }, pkg); KidsWatch.poke() }
                     json(state().put("saved", can))
                 }
+                session.method == Method.POST && path == "/api/kids/config" -> kidsConfig(form(session))
                 path == "/api/state" -> json(state())
                 path == "/api/diagnostics" -> text(Response.Status.OK, Diagnostics.report(context))
                 path.startsWith("/thumb/") -> thumb(path.removePrefix("/thumb/"))
@@ -538,37 +528,15 @@ class PhoneServer private constructor(private val context: Context, private val 
     private var pinMisses = 0
     private var pinRestUntil = 0L
 
-    /** Kids and Elders mode as the page shows it: on or not, the day's time, a lock. */
+    /** Children's app limits as the page shows it: each app's limit, use and the app due now. */
     private fun kidsState(): JSONObject {
         val r = Restricted
-        val now = System.currentTimeMillis()
         return JSONObject()
-            .put("enabled", r.enabled)
             .put("active", r.active)
-            .put("kind", r.kind.key)
             .put("pinSet", AerialSettings.pinSet)
             .put("pinArrows", AerialSettings.pinArrows)
-            .put("usedMin", r.usage.usedMs / 60_000L)
-            .put("limitMin", r.limitToday(now))
-            .put("allowUntil", r.usage.allowUntil.takeIf { it > now } ?: 0L)
-            .put("lock", when (r.lock) {
-            is KidsLock.Break -> "break"
-                KidsLock.DayUsed -> "day"
-                KidsLock.Late -> "late"
-                is KidsLock.AppLimit -> "app"
-                null -> ""
-            })
             .put("dueApp", r.dueApp ?: "")
-            .put("startMinute", r.rules.startMinute)
-            .put("endMinute", r.rules.endMinute)
-            // The whole setup, for the page's editor; changing it takes the PIN.
-            .put("blockOthers", r.blockOthers)
             .put("guard", HomeGuardService.isRunning)
-            .put("weekdayMinutes", r.rules.weekdayMinutes)
-            .put("weekendMinutes", r.rules.weekendMinutes)
-            .put("breakEvery", r.rules.breakEvery)
-            .put("breakMinutes", r.rules.breakMinutes)
-            .put("allowed", JSONArray(r.allowed))
             .put("appLimits", JSONObject().apply {
                 AppCatalog.kidsCandidates.forEach { e ->
                     val pkg = e.appPackage ?: ""
@@ -591,52 +559,23 @@ class PhoneServer private constructor(private val context: Context, private val 
             })
     }
 
-    /**
-     * The mode set up from the phone, all at once: who it is for, other apps, any number of
-     * minutes, any window, the break, the tiles in order (keys one per line) and on or off.
-     * Turned on here it starts at once: the parent is not at the TV. Nothing is kept unless all
-     * of it is valid.
-     */
+    /** The app limits set up from the phone, all at once: each app's daily minutes. */
     private fun kidsConfig(f: Map<String, String>): Response {
-        fun int(key: String, default: Int) = f[key]?.trim()?.toIntOrNull() ?: default
-        val current = Restricted.rules
-        val rules = RestrictedRules(
-            weekdayMinutes = int("weekday", current.weekdayMinutes),
-            weekendMinutes = int("weekend", current.weekendMinutes),
-            startMinute = int("start", current.startMinute),
-            endMinute = int("end", current.endMinute),
-            breakEvery = int("breakEvery", current.breakEvery),
-            breakMinutes = int("breakMinutes", current.breakMinutes),
-        )
-        val known = AppCatalog.kidsCandidates.mapTo(HashSet()) { it.key }
         val knownPackages = AppCatalog.kidsCandidates.mapNotNullTo(HashSet()) { it.appPackage }
-        val allowed = f["allowed"]?.split('\n')?.map { it.trim() }?.filter { it in known }?.distinct() ?: Restricted.allowed
         val limitsField = f["appLimits"]
-        val limits = if (limitsField == null) {
-            null
-        } else limitsField.split('\n')
+        if (limitsField == null) return json(state().put("saved", false))
+        val limits = limitsField.split('\n')
             .filter { it.isNotBlank() }
             .associate { line ->
                 val at = line.lastIndexOf('=')
                 if (at <= 0) return@associate line.trim() to -1
                 line.substring(0, at).trim() to (line.substring(at + 1).trim().toIntOrNull() ?: -1)
             }
-        if (limits != null && limits.any { (key, v) -> key !in knownPackages || v !in 0..KidsTime.DAY }) {
+        if (limits.any { (key, v) -> key !in knownPackages || v !in 0..AppLimitsTime.DAY }) {
             return json(state().put("saved", false))
         }
-        val on = f["enabled"]?.let { it == "1" } ?: Restricted.enabled
-        val kind = f["kind"]?.let { RestrictedKind.of(it) } ?: Restricted.kind
-        if (!rules.valid || (on && kind == RestrictedKind.Elders && allowed.isEmpty())) return json(state().put("saved", false))
         onMain {
-            Restricted.chooseKind(kind)
-            if (kind == RestrictedKind.Elders) f["block"]?.let { Restricted.chooseBlockOthers(it == "1") }
-            Restricted.chooseRules(rules)
-            Restricted.chooseAllowed(allowed)
-            if (limits != null && kind == RestrictedKind.Kids) Restricted.chooseAppLimits(limits.filterValues { it > 0 })
-            if (on != Restricted.enabled) {
-                Restricted.chooseEnabled(on)
-                if (on) Restricted.start()
-            }
+            Restricted.chooseAppLimits(limits.filterValues { it > 0 })
             KidsWatch.poke()
         }
         return json(state().put("saved", true))

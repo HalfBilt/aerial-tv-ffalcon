@@ -78,8 +78,6 @@ import app.orchard.tv.update.Updates
 import app.orchard.tv.guard.HomeGuardService
 import app.orchard.tv.settings.AerialSettings
 import app.orchard.tv.settings.ClockHours
-import app.orchard.tv.settings.Restricted
-import app.orchard.tv.settings.RestrictedKind
 import app.orchard.tv.settings.FocusStyle
 import app.orchard.tv.settings.UiSounds
 import app.orchard.tv.settings.Effects
@@ -417,15 +415,7 @@ fun WallpaperSheet(
                         PinChoice(onPin)
                     }
                     SettingRow(R.string.st_kids, stringResource(R.string.st_kids_hint), note) {
-                        ActionChip(
-                            when {
-                                !Restricted.enabled -> stringResource(R.string.st_off)
-                                Restricted.kind == RestrictedKind.Kids -> stringResource(R.string.kids_kind_kids)
-                                else -> stringResource(R.string.kids_kind_elders)
-                            },
-                            Glyph.ChevronRight,
-                            onKids,
-                        )
+                        ActionChip(stringResource(R.string.kids_title), Glyph.ChevronRight, onKids)
                     }
                 }
                 // About Aerial, last (issue #1606): Control Center shows only a new version.

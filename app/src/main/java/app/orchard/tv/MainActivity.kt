@@ -75,9 +75,7 @@ import app.orchard.tv.ui.theme.canvasDensity
 import app.orchard.tv.ui.components.UhdCanvas
 import app.orchard.tv.settings.AerialSettings
 import app.orchard.tv.settings.Restricted
-import app.orchard.tv.settings.RestrictedKind
 import app.orchard.tv.guard.KidsWatch
-import app.orchard.tv.apps.SOURCE_KEY_PREFIX
 import app.orchard.tv.wallpaper.PhoneServer
 import app.orchard.tv.wallpaper.Wallpapers
 import app.orchard.tv.system.BootOpen
@@ -510,17 +508,11 @@ class MainActivity : ComponentActivity() {
         val id = AerialSettings.bootSource
         val pkg = AerialSettings.bootApp
         if (id == null && pkg == null) return
-        // In Elders mode only what the mode shows. Kids mode shows every app, except one that has
-        // used its own daily time.
-        if (Restricted.active) {
-            val key = pkg ?: (SOURCE_KEY_PREFIX + id)
-            if (!Restricted.appAllowed(key) || Restricted.lock != null ||
-                (Restricted.kind == RestrictedKind.Kids && pkg != null && Restricted.appLockNow(pkg) != null)
-            ) {
-                if (pkg != null && Restricted.appLockNow(pkg) != null) Restricted.noteAppDue(pkg)
-                DiagLog.i("$reason: ${id ?: pkg} is not allowed by Kids mode; not opening it")
-                return
-            }
+        // Every app stays available; one that reached its own daily limit waits for the PIN on Home.
+        if (Restricted.active && pkg != null && Restricted.appLockNow(pkg) != null) {
+            Restricted.noteAppDue(pkg)
+            DiagLog.i("$reason: $pkg is over its daily limit; not opening it")
+            return
         }
         if (!again && SystemClock.elapsedRealtime() - bootSourceOpenedAt < 15_000) {
             // Said in the log: silent, it hid why the target stayed shut (issue #1725).
@@ -806,8 +798,6 @@ class MainActivity : ComponentActivity() {
      */
     private fun startScreensaver(asked: Boolean) {
         AerialSettings.relock()
-        // A parent who left Kids mode has walked away.
-        Restricted.rearm()
         if (Wallpapers.screensaver == ScreensaverMode.System) {
             if (asked && !SystemScreensaver.startFirmware(this)) DiagLog.i("no system screensaver to start")
             return
@@ -1242,15 +1232,10 @@ class MainActivity : ComponentActivity() {
 
     /** Opens an app, growing it out of its tile. */
     private fun launch(app: AppEntry, bounds: Rect?) {
-        // Elders mode shows only its own tiles; Kids mode shows all of them. Neither opens while
-        // the mode is locked, and Kids mode keeps an app over its own daily limit closed.
+        // A limited app whose daily time ran out stays closed and asks for the parental PIN on Home.
         if (Restricted.active) {
-            if (Restricted.lock != null || !Restricted.appAllowed(app.key)) {
-                DiagLog.i("kids: ${app.key} not opened")
-                return
-            }
             val realPkg = app.appPackage
-            if (Restricted.kind == RestrictedKind.Kids && realPkg != null && Restricted.appLockNow(realPkg) != null) {
+            if (realPkg != null && Restricted.appLockNow(realPkg) != null) {
                 Restricted.noteAppDue(realPkg)
                 DiagLog.i("kids: ${app.key} over its daily limit; not opened")
                 return

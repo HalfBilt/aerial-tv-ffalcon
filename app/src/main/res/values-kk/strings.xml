@@ -268,8 +268,8 @@
     <string name="ss_show_caption_hint">Аэрожиын экран қорғауышында төменгі сол жақтағы орын атауы, фото экран қорғауышында сурет атауы.</string>
 
     <!-- Kids and Elders mode (settings/Restricted) -->
-    <string name="kids_title">Балалар мен қарттар</string>
-    <string name="kids_hint">Балалар режимі барлық қолданбаны көрсетеді және әрқайсысына күндік шек қоюға болады; уақыт бітсе, қолданба жабылады да ата-ана PIN коды сұралады. Қарттар режимі тек таңдалғандарды көрсетеді. Шығу үшін PIN керек; режим заставкадан немесе теледидар ұйқысынан кейін өзі қайтады.</string>
+    <string name="kids_title">Балалар режимі</string>
+    <string name="kids_hint">Әдеттегі басты экран өзгермейді. Қажет қолданбаларға күндік шек қойыңыз; уақыты бітсе, ол жабылып, ата-ана PIN кодын сұрайды. Шек қойылмаған қолданбалар шектелмейді.</string>
     <string name="kids_kind">Кімге</string>
     <string name="kids_kind_kids">Балалар</string>
     <string name="kids_kind_elders">Қарттар</string>
@@ -296,7 +296,8 @@
     <string name="kids_apps">Қолданбалар · %d</string>
     <string name="kids_apps_hint">Таңдалған ретпен көрсетіледі. Жаңа қолданбалар өздігінен қосылмайды.</string>
     <string name="kids_app_limits">Қолданбалардың күндік шегі</string>
-    <string name="kids_app_limits_hint">Балалар режимінде барлық қолданба көрінеді. Қолданбаны басып шекті ауыстырыңыз: шектеусіз, 15, 30, 60 немесе 120 минут. Уақыт бітсе, қолданба жабылып, ата-ана PIN кодын сұрайды. Қалталарды бұл жерде шектеу мүмкін емес.</string>
+    <string name="kids_app_limits_hint">Қолданбаны басып күндік шекті таңдаңыз: шектеусіз, 15, 30, 60 немесе 120 минут. Уақыт бітсе, қолданба жабылып, ата-ана PIN кодын сұрайды. Басты экран өзгермейді. Қалталарды бұл жерде шектеу мүмкін емес.</string>
+    <string name="kids_app_limits_switch">Күндік қолданба шектері</string>
     <string name="kids_app_limit_badge">%d мин</string>
     <string name="kids_sources_note">Кіріс таңдалса, пульттегі кіріс түймесімен теледидардың басқа кірістеріне де ауысуға болады: олардың ойнатқышы ортақ, Aerial оларды ажырата алмайды.</string>
     <string name="kids_m">%d мин</string>
@@ -317,15 +318,17 @@
     <string name="kids_grant_day">Бүгін шектеусіз</string>
     <string name="cc_kids_allowed_until">%s дейін рұқсат</string>
     <string name="cc_kids_no_limit">Бүгін шектеусіз · %s көрілді</string>
-    <string name="cc_kids_apps_limited">%1$d қолданба шегі · %2$s көрілді</string>
+    <string name="cc_kids_apps_limited">Қолданба шектері: %d</string>
+    <string name="cc_kids_no_limits">Қолданба шектері қойылмаған</string>
+    <string name="cc_kids_next_lock">Шектер: %1$d · келесісі %2$s кейін</string>
     <string name="cc_kids_left">Бүгін %s қалды</string>
     <string name="cc_kids_leave">Балалар режимінен шығу</string>
     <string name="cc_elders_leave">Қарттар режимінен шығу</string>
     <string name="cc_kids_back">Балалар режиміне оралу</string>
     <string name="cc_elders_back">Қарттар режиміне оралу</string>
-    <string name="st_kids">Балалар мен қарттар</string>
-    <string name="st_kids_hint">Балалар режимінде барлық қолданба көрінеді, кез келгеніне шек қоюға болады; қарттар режимі тек таңдалғандарды көрсетеді.</string>
-    <string name="kids_blocked">«%s» мұнда қолжетімсіз</string>
+    <string name="st_kids">Балалар режимі</string>
+    <string name="st_kids_hint">Әдеттегі басты экранды қалдырып, тек таңдалған қолданбаларға күндік шек қойыңыз.</string>
+    <string name="kids_blocked">Қолданба шегі бітті</string>
     <string name="kids_warn">%d мин қалды</string>
     <string name="kids_warn_app">«%1$s»: бүгін %2$d мин қалды</string>
     <string name="kids_warn_break">%d минуттан кейін үзіліс</string>

@@ -1982,12 +1982,11 @@ class HomeGuardService : AccessibilityService() {
      * the list of inputs), so it did nothing. Taken here, before the firmware, and that page opened
      * (Haier HRA982_ALI7G_A, Amlogic, Android 9, issue #2041: the reporter's agent took the key in
      * an accessibility filter and opened the page, the second press then showed the list). Only
-     * where that page is there for Aerial to start, and not in Kids or Elders mode, which switch
-     * only to the inputs they show.
+     * where that page is there for Aerial to start.
      */
     private fun takeInputKey(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            inputKeyPage = if (aerialResumed && !Restricted.active) SystemProbe.haierSourcePage(this) else null
+            inputKeyPage = if (aerialResumed) SystemProbe.haierSourcePage(this) else null
             if (inputKeyPage != null) DiagLog.i("guard: input key taken over Aerial; opening Haier's source page")
         }
         val page = inputKeyPage ?: return false
@@ -2391,11 +2390,11 @@ class HomeGuardService : AccessibilityService() {
                 return
             }
         }
-        // Kids and Elders mode: an app not chosen for it (or any, once locked) goes straight back
-        // to Home. The stock launcher's home activity and input switches are left to the rest below.
+        // A limited app over its daily time goes straight back to Home. The stock launcher's home
+        // activity and input switches are left to the rest below.
         if (isActivity(pkg, cls) && pkg !in SOURCE_SWITCHERS && stockHomes[pkg]?.contains(cls) != true && KidsWatch.keepsAway(this, pkg)) {
             Log.i(TAG, "$pkg kept away by Kids mode; bringing Aerial back")
-            if (Restricted.kind == app.orchard.tv.settings.RestrictedKind.Kids && Restricted.appLockNow(pkg) != null) {
+            if (Restricted.appLockNow(pkg) != null) {
                 Restricted.noteAppDue(pkg)
             }
             KidsWatch.noteKeptAway(this, pkg)
@@ -2633,7 +2632,6 @@ class HomeGuardService : AccessibilityService() {
      */
     private val refreshHomesAfterPackageChange = Runnable {
         activityCache.clear()
-        KidsWatch.clearAppCache()
         refreshStockHomes()
     }
 

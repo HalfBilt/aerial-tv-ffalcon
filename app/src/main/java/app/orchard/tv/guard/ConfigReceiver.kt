@@ -136,15 +136,7 @@ class ConfigReceiver : BroadcastReceiver() {
             Restricted.init(context)
             Restricted.turnOff()
         }
-        if (intent.hasExtra("kids_used_minutes")) {
-            Restricted.init(context)
-            Restricted.saveUsage(Restricted.usage.copy(usedMs = intent.getIntExtra("kids_used_minutes", 0) * 60_000L, continuousMs = 0, breakUntil = 0, allowUntil = 0))
-        }
-        if (intent.hasExtra("kids_continuous_minutes")) {
-            Restricted.init(context)
-            Restricted.saveUsage(Restricted.usage.copy(continuousMs = intent.getIntExtra("kids_continuous_minutes", 0) * 60_000L, breakUntil = 0, allowUntil = 0))
-        }
-        if (listOf("kids_off", "kids_used_minutes", "kids_continuous_minutes", "clear_pin").any(intent::hasExtra)) KidsWatch.poke()
+        if (listOf("kids_off", "clear_pin").any(intent::hasExtra)) KidsWatch.poke()
         val layout = mapOf<String, (Boolean) -> Unit>(
             "large_clock" to AerialSettings::chooseLargeClock,
             "clock_right" to AerialSettings::chooseClockRight,

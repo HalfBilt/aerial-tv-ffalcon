@@ -2415,9 +2415,7 @@ function sortableGrid(grid, keys, onMove, onTap) {
   });
 }
 
-/* Kids and Elders mode: the day's time, and with the PIN more time or leaving the mode. */
-function fmtMin(n) { return n < 60 ? t('kids_min', { n }) : n % 60 ? t('kids_hm', { h: Math.floor(n / 60), m: n % 60 }) : t('kids_hr', { h: n / 60 }); }
-function clockOf(ms) { const d = new Date(ms); return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); }
+/* Kids mode: a daily limit per app, set behind the parental PIN. */
 let kidsArrowPin = '';
 async function kidsUnlock(pin) {
   try {
@@ -2427,35 +2425,24 @@ async function kidsUnlock(pin) {
   } catch (e) { toast(t('toast_set_fail')); }
   kidsArrowPin = ''; stateJson = ''; render();
 }
-async function kidsDo(path, body) {
-  try {
-    const next = await api(path, body || {});
-    if (!next.saved) throw new Error('not saved');
-    take(next); toast(t('toast_tv_updated'));
-  } catch (e) { toast(t('toast_set_fail')); }
-}
-function minClock(m) { return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); }
 function renderKids() {
   const k = state.kids || {};
   const box = $('#kidsBox');
   const dueName = k.dueApp ? (((k.candidates || []).find(c => c.pkg === k.dueApp) || {}).label || k.dueApp) : '';
-  // A TV without the mode (older Aerial) says nothing of it. Turned off, it waits under More,
-  // out of the way of everyone who does not use it; on, it is the first thing on Home.
+  // A TV without app limits (older Aerial) says nothing of it. It stays under More, so the normal
+  // Home tab is not changed.
   box.hidden = !k.candidates;
   if (box.hidden) return;
-  const spot = k.enabled ? $('#homeBody') : $('#moreKids');
+  const spot = $('#moreKids');
   if (box.nextElementSibling !== spot) spot.parentNode.insertBefore(box, spot);
-  $('#kidsH').textContent = k.enabled ? t(k.kind === 'elders' ? 'elders_h' : 'kids_h') : t('kids_both');
+  $('#kidsH').textContent = t('kids_h');
   let line;
-  if (!k.enabled) line = t('kids_off_line');
-  else if (k.lock === 'day') line = t('kids_lock_day');
-  else if (k.lock === 'late') line = t('kids_lock_late', { from: minClock(k.startMinute), to: minClock(k.endMinute) });
-  else if (k.lock === 'break') line = t('kids_lock_break');
-  else if (dueName) line = t('kids_lock_app', { name: dueName });
-  else if (k.allowUntil) line = t('kids_allowed', { time: clockOf(k.allowUntil) });
-  else if (k.limitMin) line = t('kids_left', { left: fmtMin(Math.max(0, k.limitMin - (k.usedMin || 0))) });
-  else line = t('kids_nolimit');
-  $('#kidsLine').textContent = k.enabled ? t('kids_used', { used: fmtMin(k.usedMin || 0) }) + ' · ' + line : line;
+  if (dueName) line = t('kids_lock_app', { name: dueName });
+  else {
+    const limited = Object.keys(k.appLimits || {}).filter(pkg => Number(k.appLimits[pkg]) > 0).length;
+    line = limited ? t('ks_app_limits') + ' · ' + limited : t('kids_app_limits_hint');
+  }
+  $('#kidsLine').textContent = line;
   const needPin = k.pinSet && !kidsPin;
   $('#kidsPinForm').hidden = !needPin || k.pinArrows;
   const arrows = $('#kidsArrows');
@@ -2475,162 +2462,49 @@ function renderKids() {
   const acts = $('#kidsActions'); acts.replaceChildren();
   const btn = (text, fn, cls) => { const b = el('button', 'btn plain' + (cls ? ' ' + cls : ''), text); b.onclick = fn; acts.appendChild(b); };
   let foot = '';
-  // Back into a paused mode takes no PIN, as on the TV.
-  if (k.enabled && !k.active) { btn(t('kids_resume'), () => kidsDo('api/kids/start'), 'wide'); foot = t('kids_paused'); }
   if (!k.pinSet) foot = t('kids_no_pin');
-  else if (kidsPin) {
-    if (k.active) {
-      [15, 30, 60].forEach(n => btn(t('kids_add', { n }), () => kidsDo('api/kids/allow', { minutes: String(n) })));
-      btn(t('kids_day'), () => kidsDo('api/kids/allow', { minutes: '0' }));
-      btn(t(k.kind === 'elders' ? 'kids_leave_e' : 'kids_leave_k'), () => kidsDo('api/kids/leave'), 'wide');
-    }
-    btn(t('kids_settings'), kidsSettings, 'wide');
-  } else if (!foot) foot = t(k.active ? 'kids_locked_foot' : 'kids_pin_foot');
+  else if (kidsPin) btn(t('kids_settings'), kidsSettings, 'wide');
+  else foot = t('kids_pin_foot');
   $('#kidsFoot').textContent = foot;
 }
 
-/* The mode's whole setup, as on the TV but with any number of minutes and any hours. */
+/* The app limits' setup: a daily number of minutes for each app, and nothing else. */
 function kidsSettings() {
   const k = state.kids || {};
-  let kind = k.kind || 'kids';
-  const picked = (k.allowed || []).slice();
+  const limits = Object.assign({}, k.appLimits || {});
   openSheet(body => {
-    body.appendChild(el('h3', '', t('kids_both')));
-    body.appendChild(el('p', 'meta', t('ks_meta')));
-    const list = () => { const l = el('div', 'list'); body.appendChild(l); return l; };
-    const head = key => body.appendChild(el('h4', '', t(key)));
-    const sw = (l, text, sub, on) => {
-      const row = el('label', 'item'); const tx = el('span', 'txt', text);
-      if (sub) tx.appendChild(el('span', 'sub', sub));
-      const c = el('input', 'switch'); c.type = 'checkbox'; c.checked = !!on; c.setAttribute('aria-label', text);
-      row.append(tx, c); l.appendChild(row); return c;
-    };
-    const field = (l, text, type, value, unit) => {
-      const row = el('label', 'item'); row.appendChild(el('span', 'txt', text));
-      const i = el('input', 'ks-in'); i.type = type; i.value = value;
-      if (type === 'number') { i.min = '0'; i.max = '1440'; i.step = '1'; i.inputMode = 'numeric'; i.placeholder = t('ks_nolimit'); }
-      i.setAttribute('aria-label', text); row.appendChild(i);
-      if (unit) row.appendChild(el('span', 'ks-unit', unit));
-      l.appendChild(row); return i;
-    };
-
-    head('ks_for');
-    const kl = list();
-    const kinds = {};
-    const syncKind = () => { for (const v in kinds) kinds[v].setAttribute('aria-checked', v === kind ? 'true' : 'false'); };
-    ['kids', 'elders'].forEach(v => {
-      const b = el('button', 'item'); b.type = 'button'; b.setAttribute('role', 'radio');
-      b.appendChild(el('span', 'txt', t(v === 'kids' ? 'kids_h' : 'elders_h')));
-      b.insertAdjacentHTML('beforeend', ICON.tick);
-      b.onclick = () => { kind = v; syncKind(); };
-      kinds[v] = b; kl.appendChild(b);
-    });
-    syncKind();
-    const gl = list();
-    const on = sw(gl, t('ks_on'), t('ks_on_sub'), k.enabled);
-    const block = sw(gl, t('ks_block'), t(k.guard ? 'ks_block_sub' : 'ks_block_noguard'), k.blockOthers);
-    const blockRow = block.closest('.item');
-    const syncBlock = () => {
-      blockRow.hidden = kind === 'kids';
-      block.disabled = kind === 'kids';
-      if (kind === 'kids') block.checked = false;
-    };
-    syncBlock();
-
-    head('ks_time_h');
-    const tl = list();
-    const weekday = field(tl, t('ks_weekday'), 'number', k.weekdayMinutes || '', t('ks_minutes'));
-    const weekend = field(tl, t('ks_weekend'), 'number', k.weekendMinutes || '', t('ks_minutes'));
-    const wl = list(); wl.style.marginTop = '10px';
-    const windowOn = sw(wl, t('ks_window'), '', k.endMinute > 0);
-    const from = field(wl, t('ks_from'), 'time', minClock(k.startMinute ?? 360).padStart(5, '0'));
-    const to = field(wl, t('ks_to'), 'time', minClock(k.endMinute || 21 * 60).padStart(5, '0'));
-    const syncWindow = () => { from.closest('.item').hidden = to.closest('.item').hidden = !windowOn.checked; };
-    windowOn.onchange = syncWindow; syncWindow();
-    const bl = list(); bl.style.marginTop = '10px';
-    const breakOn = sw(bl, t('ks_break'), '', k.breakEvery > 0);
-    const every = field(bl, t('ks_break_every'), 'number', k.breakEvery || 30, t('ks_minutes'));
-    const len = field(bl, t('ks_break_len'), 'number', k.breakMinutes || 5, t('ks_minutes'));
-    const syncBreak = () => { every.closest('.item').hidden = len.closest('.item').hidden = !breakOn.checked; };
-    breakOn.onchange = syncBreak; syncBreak();
-    body.appendChild(el('p', 'foot', t('ks_time_foot')));
-
-    const limits = Object.assign({}, k.appLimits || {});
-    const drawApps = () => {
-      const old = body.querySelector('.kids-apps-block');
-      if (old) old.remove();
-      const block = el('div', 'kids-apps-block');
-      block.appendChild(el('h4', '', t(kind === 'kids' ? 'ks_app_limits' : 'ks_apps')));
-      const al = el('div', 'list');
-      const nums = {};
-      const syncNums = () => {
-        for (const c of k.candidates || []) {
-          if (!nums[c.key]) continue;
-          if (kind === 'kids' && !c.source && !c.folder) {
-            nums[c.key].textContent = Number(limits[c.pkg] || 0) > 0 ? limits[c.pkg] + ' ' + t('ks_minutes') : t('ks_nolimit');
-          } else {
-            const n = picked.indexOf(c.key);
-            nums[c.key].textContent = n >= 0 ? String(n + 1) : '';
-          }
-        }
-      };
-      for (const c of k.candidates || []) {
-        const row = el('label', 'item');
-        const img = el('img', 'thumb'); img.alt = ''; img.loading = 'lazy'; img.src = `${base}tile/${encodeURIComponent(c.key)}`;
-        img.onerror = () => { img.style.visibility = 'hidden'; };
-        const tx = el('span', 'txt', c.label); if (c.source) tx.appendChild(el('span', 'sub', t('ks_input')));
-        const n = el('span', 'num'); nums[c.key] = n;
-        if (kind === 'kids' && !c.source && !c.folder) {
-          const box = el('select', 'ks-in');
-          const opts = Array.from(new Set([0, 15, 30, 60, 120, Number(limits[c.pkg] || 0)])).sort((a, b) => a - b);
-          opts.forEach(m => {
-            const o = el('option', '', m === 0 ? t('ks_nolimit') : (m + ' ' + t('ks_minutes')));
-            o.value = String(m); o.selected = Number(limits[c.pkg] || 0) === m; box.appendChild(o);
-          });
-          box.setAttribute('aria-label', c.label);
-          box.disabled = !c.pkg;
-          box.onchange = () => { limits[c.pkg] = Number(box.value) || 0; syncNums(); };
-          row.append(img, tx, n, box); al.appendChild(row);
-          continue;
-        }
-        if (kind === 'kids') { row.append(img, tx, n); al.appendChild(row); continue; }
-        const box = el('input', 'switch'); box.type = 'checkbox'; box.checked = picked.includes(c.key); box.setAttribute('aria-label', c.label);
-        box.onchange = () => {
-          const at = picked.indexOf(c.key);
-          if (box.checked && at < 0) picked.push(c.key); else if (!box.checked && at >= 0) picked.splice(at, 1);
-          syncNums();
-        };
-        row.append(img, tx, n, box); al.appendChild(row);
-      }
-      syncNums();
-      block.appendChild(al);
-      block.appendChild(el('p', 'foot', t(kind === 'kids' ? 'ks_app_limits_sub' : 'ks_apps_sub')));
-      body.insertBefore(block, saveBtn);
-    };
-    let saveBtn;
-
-    const save = el('button', 'btn ks-save', t('ks_save')); save.style.marginTop = '16px';
-    saveBtn = save;
-    drawApps();
-    for (const v in kinds) {
-      kinds[v].onclick = () => {
-        kind = v; syncKind();
-        syncBlock();
-        drawApps();
-      };
+    body.appendChild(el('h3', '', t('kids_h')));
+    body.appendChild(el('p', 'meta', t('kids_app_limits_hint')));
+    const block = el('div', 'kids-apps-block');
+    block.appendChild(el('h4', '', t('ks_app_limits')));
+    const al = el('div', 'list');
+    for (const c of k.candidates || []) {
+      if (!c.pkg || c.source || c.folder) continue;
+      const row = el('label', 'item');
+      const img = el('img', 'thumb'); img.alt = ''; img.loading = 'lazy'; img.src = `${base}tile/${encodeURIComponent(c.key)}`;
+      img.onerror = () => { img.style.visibility = 'hidden'; };
+      const tx = el('span', 'txt', c.label);
+      const box = el('select', 'ks-in');
+      const chosen = Number(limits[c.pkg] || 0);
+      const opts = Array.from(new Set([0, 15, 30, 60, 120, chosen])).sort((a, b) => a - b);
+      opts.forEach(m => {
+        const o = el('option', '', m === 0 ? t('ks_nolimit') : (m + ' ' + t('ks_minutes')));
+        o.value = String(m); o.selected = chosen === m; box.appendChild(o);
+      });
+      box.setAttribute('aria-label', c.label);
+      box.onchange = () => { limits[c.pkg] = Number(box.value) || 0; };
+      row.append(img, tx, box); al.appendChild(row);
     }
-    const mins = i => { const v = i.value.trim(); return v === '' ? '0' : String(Math.round(Number(v))); };
-    const ofTime = i => { const [h, m] = (i.value || '0:0').split(':').map(Number); return String(h * 60 + m); };
+    block.appendChild(al);
+    block.appendChild(el('p', 'foot', t('ks_app_limits_sub')));
+    body.appendChild(block);
+    const save = el('button', 'btn ks-save', t('ks_save')); save.style.marginTop = '16px';
     save.onclick = async () => {
       save.disabled = true;
       try {
         const next = await api('api/kids/config', {
-          kind, enabled: on.checked ? '1' : '0', block: kind === 'kids' ? '0' : (block.checked ? '1' : '0'),
-          weekday: mins(weekday), weekend: mins(weekend),
-          start: windowOn.checked ? ofTime(from) : String(k.startMinute ?? 360), end: windowOn.checked ? ofTime(to) : '0',
-          breakEvery: breakOn.checked ? mins(every) : '0', breakMinutes: breakOn.checked ? mins(len) : String(k.breakMinutes || 5),
-          appLimits: kind === 'kids' ? (k.candidates || []).filter(c => c.pkg && !c.source && !c.folder).map(c => c.pkg + '=' + (Number(limits[c.pkg]) || 0)).join('\n') : '',
-          allowed: picked.join('\n'),
+          appLimits: (k.candidates || []).filter(c => c.pkg && !c.source && !c.folder)
+            .map(c => c.pkg + '=' + (Number(limits[c.pkg]) || 0)).join('\n'),
         });
         if (next.kidsLocked) { closeSheet(); return; }
         if (!next.saved) { toast(t('ks_invalid')); return; }

@@ -79,7 +79,6 @@ import app.orchard.tv.WallpaperFocus
 import app.orchard.tv.R
 import app.orchard.tv.settings.AerialSettings
 import app.orchard.tv.settings.Restricted
-import app.orchard.tv.settings.RestrictedKind
 import app.orchard.tv.settings.KidsLock
 import app.orchard.tv.guard.KidsWatch
 import app.orchard.tv.apps.AppEntry
@@ -325,10 +324,9 @@ fun HomeScreen(
     val focusedRow = if (topRowFocused || focusedIndex < 0) 0 else focusedIndex / columns
     // Kids mode's lock covers Home: nothing under it takes focus. An app that reached its own
     // daily limit is shown behind the PIN right here; the mode itself is not locked.
-    val kidsLock = if (!Restricted.active) null else Restricted.lock
-        ?: Restricted.dueApp?.takeIf {
-            Restricted.kind == RestrictedKind.Kids && Restricted.appLockNow(it) != null
-        }?.let { KidsLock.AppLimit(it) }
+    val kidsLock = if (!Restricted.active) null else Restricted.dueApp?.takeIf {
+        Restricted.appLockNow(it) != null
+    }?.let { KidsLock.AppLimit(it) }
     val gridEnabled = overlay == Overlay.None && kidsLock == null
     // Something to open: Android's own inputs, or the firmware's panel where it lists none (TCL).
     val showInputButton = vm.sources.isNotEmpty() || firmwareInputPanel
@@ -552,8 +550,7 @@ fun HomeScreen(
                         // The remote's gear key reaches Home where no firmware answers it: a stock
                         // Android TV launcher opens the settings on it, and with Aerial as Home it did
                         // nothing (Riviera RLED-GLT32TPQ10, MediaTek, Android 14, issue #1190).
-                        // Kids and Elders mode keeps the settings shut, as Control Center does.
-                        if (kidsLock != null || Restricted.active) return@onPreviewKeyEvent true
+                        if (kidsLock != null) return@onPreviewKeyEvent true
                         vm.whenUnlocked {
                             LaunchFallback.arm(SystemProbe.settingsFallbacks(appContext))
                             onOpen(SystemProbe.settingsIntent(appContext))
@@ -561,8 +558,6 @@ fun HomeScreen(
                         true
                     }
                     NativeKeyEvent.KEYCODE_TV_INPUT -> {
-                        // Kids and Elders mode switches only to the inputs it shows, as tiles.
-                        if (Restricted.active && !firmwareInputPanel) return@onPreviewKeyEvent true
                         // TCL's firmware opens its own input panel on this key; answering it here
                         // as well drew both panels at once (TCL MT5879, PR #334).
                         if (firmwareInputPanel) return@onPreviewKeyEvent false
@@ -876,8 +871,7 @@ fun HomeScreen(
                                 }
                             },
                             onLongPress = { bounds ->
-                                // Nothing to rearrange in Kids and Elders mode (#1013), nor on a locked Home.
-                                if (moving == null && !Restricted.active && !vm.noteHomeLocked()) {
+                                if (moving == null && kidsLock == null && !vm.noteHomeLocked()) {
                                     focusAfterOverlay = app.key
                                     indexAfterOverlay = index
                                     vm.overlay = Overlay.AppMenu(app.key, bounds ?: Rect.Zero)
@@ -1156,14 +1150,10 @@ fun HomeScreen(
         KidsSetupSheet(
             visible = overlay is Overlay.Kids,
             candidates = vm.kidsCandidates,
-            onStart = {
-                if (!Restricted.enabled) Restricted.chooseEnabled(true)
-                Restricted.start()
+            onDismiss = {
                 vm.overlay = Overlay.None
-                vm.homeResetPending = true
                 KidsWatch.poke()
             },
-            onDismiss = { vm.overlay = Overlay.Wallpaper() },
         )
 
         // Locked mid-panel (the day's time ran out with Control Center open): the lock is all there is.
@@ -1174,7 +1164,6 @@ fun HomeScreen(
             lock = kidsLock,
             pinOpen = overlay is Overlay.Pin,
             onParent = { right -> vm.overlay = Overlay.Pin(PinMode.Verify) { vm.overlay = Overlay.None; right() } },
-            onLeave = { Restricted.suspend(); Restricted.clearAppDue(); KidsWatch.poke() },
         )
 
         HiddenAppsSheet(
@@ -1211,8 +1200,12 @@ fun HomeScreen(
             },
             onPin = { on ->
                 if (on) vm.overlay = Overlay.Pin(PinMode.Create) { vm.overlay = Overlay.Wallpaper() }
-                // Kids mode cannot be left without a PIN: it goes with it.
-                else vm.whenUnlocked { AerialSettings.choosePin(null); Restricted.chooseEnabled(false); vm.overlay = Overlay.Wallpaper() }
+                else vm.whenUnlocked {
+                    AerialSettings.choosePin(null)
+                    // Without a PIN no app limit could be unlocked for more time.
+                    Restricted.turnOff()
+                    vm.overlay = Overlay.Wallpaper()
+                }
             },
         )
 

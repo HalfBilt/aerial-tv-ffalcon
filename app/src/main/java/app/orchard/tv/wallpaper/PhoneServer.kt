@@ -68,7 +68,7 @@ class PhoneServer private constructor(private val context: Context, private val 
             // in the X-Aerial-Pin header. Turning the TV off changes no limit.
             if (session.method == Method.POST && path != "/api/kids/unlock" && path != "/api/power/off" &&
                 path.startsWith("/api/kids/") && !pinOk(session.headers["x-aerial-pin"])
-            ) return json(state().put("saved", false).put("kidsLocked", true))
+            ) return json(state().put("saved", false).put("kidsLocked", true)).apply { closeConnection(true) }
             when {
                 path == "/" -> newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", page())
                 session.method == Method.POST && path == "/api/kids/unlock" -> {
@@ -84,6 +84,11 @@ class PhoneServer private constructor(private val context: Context, private val 
                     json(state().put("saved", can))
                 }
                 session.method == Method.POST && path == "/api/kids/config" -> kidsConfig(form(session))
+                session.method == Method.POST && path == "/api/kids/videos/send" -> eyeCareVideo(session)
+                session.method == Method.POST && path == "/api/kids/videos/delete" -> {
+                    val removed = EyeCareVideos.delete(context, form(session)["id"].orEmpty())
+                    json(state().put("removed", removed))
+                }
                 path == "/api/state" -> json(state())
                 path == "/api/diagnostics" -> text(Response.Status.OK, Diagnostics.report(context))
                 path.startsWith("/thumb/") -> thumb(path.removePrefix("/thumb/"))
@@ -492,6 +497,13 @@ class PhoneServer private constructor(private val context: Context, private val 
         return json(state().put("saved", saved)).apply { if (!saved) closeConnection(true) }
     }
 
+    private fun eyeCareVideo(session: IHTTPSession): Response {
+        val length = session.headers["content-length"]?.toLongOrNull() ?: 0L
+        val name = session.parameters["name"]?.firstOrNull().orEmpty()
+        val saved = EyeCareVideos.receive(context, session.inputStream, length, name) != null
+        return json(state().put("saved", saved)).apply { if (!saved) closeConnection(true) }
+    }
+
     // NanoHTTPD writes the whole body to the cache before we see it; keep a stray or hostile
     // upload from filling the TV's storage (#57). Chunked or missing Content-Length is rejected.
     private fun tooLarge(session: IHTTPSession, limit: Long = MAX_UPLOAD): Boolean =
@@ -536,6 +548,13 @@ class PhoneServer private constructor(private val context: Context, private val 
             .put("pinSet", AerialSettings.pinSet)
             .put("pinArrows", AerialSettings.pinArrows)
             .put("dueApp", r.dueApp ?: "")
+            .put("continuousMinutes", r.continuousMinutes)
+            .put("breakMinutes", r.breakMinutes)
+            .put("breakLeft", ((r.breakUntil - System.currentTimeMillis()).coerceAtLeast(0L) + 999L) / 1000L)
+            .put("videos", JSONArray().apply {
+                EyeCareVideos.all(context).forEach { put(JSONObject().put("id", it.id).put("name", it.name)) }
+            })
+            .put("videoRoom", EyeCareVideos.room(context))
             .put("guard", HomeGuardService.isRunning)
             .put("appLimits", JSONObject().apply {
                 AppCatalog.kidsCandidates.forEach { e ->
@@ -563,19 +582,30 @@ class PhoneServer private constructor(private val context: Context, private val 
     private fun kidsConfig(f: Map<String, String>): Response {
         val knownPackages = AppCatalog.kidsCandidates.mapNotNullTo(HashSet()) { it.appPackage }
         val limitsField = f["appLimits"]
-        if (limitsField == null) return json(state().put("saved", false))
-        val limits = limitsField.split('\n')
+        val continuousField = f["continuousMinutes"]
+        val breakField = f["breakMinutes"]
+        if (limitsField == null && continuousField == null && breakField == null) {
+            return json(state().put("saved", false))
+        }
+        val limits = (limitsField ?: "").split('\n')
             .filter { it.isNotBlank() }
             .associate { line ->
                 val at = line.lastIndexOf('=')
                 if (at <= 0) return@associate line.trim() to -1
                 line.substring(0, at).trim() to (line.substring(at + 1).trim().toIntOrNull() ?: -1)
             }
-        if (limits.any { (key, v) -> key !in knownPackages || v !in 0..AppLimitsTime.DAY }) {
+        val continuous = continuousField?.toIntOrNull()
+        val pause = breakField?.toIntOrNull()
+        if (limits.any { (key, v) -> key !in knownPackages || v !in 0..AppLimitsTime.DAY } ||
+            (continuousField != null && continuous !in 1..AppLimitsTime.MAX_CONTINUOUS_MINUTES) ||
+            (breakField != null && pause !in 1..AppLimitsTime.MAX_BREAK_MINUTES)
+        ) {
             return json(state().put("saved", false))
         }
         onMain {
-            Restricted.chooseAppLimits(limits.filterValues { it > 0 })
+            if (limitsField != null) Restricted.chooseAppLimits(limits.filterValues { it > 0 })
+            if (continuous != null) Restricted.chooseContinuousMinutes(continuous)
+            if (pause != null) Restricted.chooseBreakMinutes(pause)
             KidsWatch.poke()
         }
         return json(state().put("saved", true))

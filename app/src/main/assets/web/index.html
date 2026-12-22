@@ -148,6 +148,12 @@
   .ks-unit { color: var(--secondary); }
   .sheet h4 { font-size: 13px; font-weight: 400; color: var(--secondary); margin: 18px 16px 7px; }
   .sheet .item .num { color: var(--tint); font-weight: 600; min-width: 18px; text-align: right; }
+  .ks-rules { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px 10px; padding: 12px 14px; background: var(--card); border-radius: 12px; }
+  .ks-rules select { width: 110px; }
+  .ks-empty { padding: 12px 14px; color: var(--secondary); font-size: 14px; }
+  .ks-upload { display: flex; align-items: center; gap: 8px; }
+  .ks-upload[disabled] { opacity: .5; }
+  .ks-upload input { min-width: 0; flex: 1; color: var(--secondary); font-size: 14px; }
   .field .link[disabled] { opacity: .4; }
   /* A <pre>, not a textarea: focusing a field under 16px makes iOS zoom and scroll the page. */
   .diag {
@@ -424,7 +430,7 @@ let state = null, stateJson = '';
 
 // The language: ?lang=ru in the address, else the one picked under More (kept on the phone), else the
 // first of the phone's preferred languages that has a table, else English. Keys are in KEYS, one array of texts per language.
-const KEYS = ["screensaver", "screensaver_short", "ss_aerial", "ss_photos", "ss_clock", "focus", "focus_high", "focus_standard", "weather", "city_ph", "set", "upload_label", "feedback_h", "feedback_hint", "diag_show", "diag_copy", "diag_github", "hint_aerial", "hint_photos", "hint_clock", "g_live", "g_live_sub", "g_daily", "g_daily_sub", "g_photo", "g_builtin", "g_auto", "toast_wallpaper", "aria_delete", "confirm_delete", "wx_clear", "wx_partlycloudy", "wx_cloudy", "wx_fog", "wx_rain", "wx_snow", "wx_thunder", "wx_chosen", "wx_auto_btn", "toast_auto", "wx_guessed", "wx_none", "tag_source", "aria_rename", "toast_renamed", "toast_name_reset", "toast_rename_fail", "aria_reset_icon", "toast_icon_reset", "focus_hint_standard", "focus_hint_high", "daily_title", "daily_caption", "rotate_title", "rotate_caption", "empty_photos", "add_second", "toast_tv_updated", "sending_n", "toast_added", "toast_no_photos", "toast_send_fail", "toast_city_set", "toast_city_nf", "toast_set_fail", "toast_sending_icon", "toast_icon_set", "toast_icon_bad", "diag_collecting", "toast_diag_fail", "toast_copied", "toast_copy_manual", "language", "hint_follows", "ss_videos", "hint_videos", "videos_h", "videos_upload", "videos_hint", "videos_empty", "confirm_video_delete", "toast_videos_added", "toast_video_bad", "sending_video", "hint_system", "tab_home", "tab_more", "current_wp", "cancel", "save", "name_ph", "rename_hint", "change_icon", "this_tv", "folder_count", "folder_ph", "inputs_h", "inputs_hint", "rename_hint_app", "was_named", "arrange_hint", "arrange_unready", "hidden_h", "hidden_none", "hidden_locked", "show_app", "hide_app", "to_folder", "new_folder", "out_of_folder", "ungroup", "ungroup_confirm", "folder_hint", "toast_hidden", "toast_shown", "toast_in_folder", "toast_out_folder", "toast_ungrouped", "tab_looks", "looks_title", "show_on_home", "source_device", "source_plain", "source_device_hint", "tv_model", "sw_always", "sw_always_sub", "sw_weather", "sw_saver_time", "sw_saver_time_sub", "sw_saver_place", "sw_saver_place_sub", "g_source_sub", "icon_h", "icon_library", "icon_own", "icon_custom", "toast_icon_picked", "drop_hint", "drop_sub", "drop_none", "toast_diag_paste", "kids_h", "elders_h", "kids_used", "kids_left", "kids_nolimit", "kids_allowed", "kids_lock_day", "kids_lock_late", "kids_lock_break", "kids_pin_ph", "kids_unlock", "kids_wrong", "kids_need_pin", "kids_locked_foot", "kids_add", "kids_day", "kids_leave_k", "kids_leave_e", "kids_paused", "kids_resume", "kids_min", "kids_hm", "kids_erase", "kids_hr", "kids_both", "kids_off_line", "kids_settings", "kids_no_pin", "kids_pin_foot", "ks_meta", "ks_on", "ks_on_sub", "ks_block", "ks_block_sub", "ks_block_noguard", "ks_time_h", "ks_weekday", "ks_weekend", "ks_minutes", "ks_nolimit", "ks_window", "ks_from", "ks_to", "ks_break", "ks_break_every", "ks_break_len", "ks_time_foot", "ks_apps", "ks_apps_sub", "ks_input", "ks_save", "ks_saved", "ks_invalid", "ks_for", "wx_temp", "ss_sleep", "hint_sleep", "power_off", "power_off_confirm", "power_off_done", "power_off_fail", "icon_more", "icon_more_hint", "icon_more_fail", "icon_search_ph", "icon_search_none", "toast_pinned", "toast_unpinned", "kids_app_limits", "kids_app_limits_hint", "kids_lock_app", "ks_app_limits", "ks_app_limits_sub"];
+const KEYS = ["screensaver", "screensaver_short", "ss_aerial", "ss_photos", "ss_clock", "focus", "focus_high", "focus_standard", "weather", "city_ph", "set", "upload_label", "feedback_h", "feedback_hint", "diag_show", "diag_copy", "diag_github", "hint_aerial", "hint_photos", "hint_clock", "g_live", "g_live_sub", "g_daily", "g_daily_sub", "g_photo", "g_builtin", "g_auto", "toast_wallpaper", "aria_delete", "confirm_delete", "wx_clear", "wx_partlycloudy", "wx_cloudy", "wx_fog", "wx_rain", "wx_snow", "wx_thunder", "wx_chosen", "wx_auto_btn", "toast_auto", "wx_guessed", "wx_none", "tag_source", "aria_rename", "toast_renamed", "toast_name_reset", "toast_rename_fail", "aria_reset_icon", "toast_icon_reset", "focus_hint_standard", "focus_hint_high", "daily_title", "daily_caption", "rotate_title", "rotate_caption", "empty_photos", "add_second", "toast_tv_updated", "sending_n", "toast_added", "toast_no_photos", "toast_send_fail", "toast_city_set", "toast_city_nf", "toast_set_fail", "toast_sending_icon", "toast_icon_set", "toast_icon_bad", "diag_collecting", "toast_diag_fail", "toast_copied", "toast_copy_manual", "language", "hint_follows", "ss_videos", "hint_videos", "videos_h", "videos_upload", "videos_hint", "videos_empty", "confirm_video_delete", "toast_videos_added", "toast_video_bad", "sending_video", "hint_system", "tab_home", "tab_more", "current_wp", "cancel", "save", "name_ph", "rename_hint", "change_icon", "this_tv", "folder_count", "folder_ph", "inputs_h", "inputs_hint", "rename_hint_app", "was_named", "arrange_hint", "arrange_unready", "hidden_h", "hidden_none", "hidden_locked", "show_app", "hide_app", "to_folder", "new_folder", "out_of_folder", "ungroup", "ungroup_confirm", "folder_hint", "toast_hidden", "toast_shown", "toast_in_folder", "toast_out_folder", "toast_ungrouped", "tab_looks", "looks_title", "show_on_home", "source_device", "source_plain", "source_device_hint", "tv_model", "sw_always", "sw_always_sub", "sw_weather", "sw_saver_time", "sw_saver_time_sub", "sw_saver_place", "sw_saver_place_sub", "g_source_sub", "icon_h", "icon_library", "icon_own", "icon_custom", "toast_icon_picked", "drop_hint", "drop_sub", "drop_none", "toast_diag_paste", "kids_h", "elders_h", "kids_used", "kids_left", "kids_nolimit", "kids_allowed", "kids_lock_day", "kids_lock_late", "kids_lock_break", "kids_pin_ph", "kids_unlock", "kids_wrong", "kids_need_pin", "kids_locked_foot", "kids_add", "kids_day", "kids_leave_k", "kids_leave_e", "kids_paused", "kids_resume", "kids_min", "kids_hm", "kids_erase", "kids_hr", "kids_both", "kids_off_line", "kids_settings", "kids_no_pin", "kids_pin_foot", "ks_meta", "ks_on", "ks_on_sub", "ks_block", "ks_block_sub", "ks_block_noguard", "ks_time_h", "ks_weekday", "ks_weekend", "ks_minutes", "ks_nolimit", "ks_window", "ks_from", "ks_to", "ks_break", "ks_break_every", "ks_break_len", "ks_time_foot", "ks_apps", "ks_apps_sub", "ks_input", "ks_save", "ks_saved", "ks_invalid", "ks_for", "wx_temp", "ss_sleep", "hint_sleep", "power_off", "power_off_confirm", "power_off_done", "power_off_fail", "icon_more", "icon_more_hint", "icon_more_fail", "icon_search_ph", "icon_search_none", "toast_pinned", "toast_unpinned", "kids_app_limits", "kids_app_limits_hint", "kids_lock_app", "ks_app_limits", "ks_app_limits_sub", "kids_continuous", "kids_break_length", "kids_eye_videos", "kids_eye_videos_hint", "kids_eye_upload", "kids_eye_empty", "kids_eye_delete", "kids_eye_confirm"];
 const TEXTS = {
  "zh": [
   "屏幕保护程序",
@@ -637,11 +643,19 @@ const TEXTS = {
   "没有找到。换个叫法试试，或者输入包名。",
   "已显示在主屏幕",
   "已从主屏幕移除",
-  "App 每日时长",
-  "儿童模式显示所有 App。每个 App 可单独设置每日时长，时间到了要家长密码。",
+  "连续观看与 App 时长",
+  "儿童模式显示所有 App。可设置连续观看多久后休息，以及每个 App 的每日时长；到时退出并需要家长密码。",
   "「{name}」的时间到了",
   "App 每日时长",
-  "每个 App 可以单独设置每天观看分钟数；到时间后退出并需要家长密码。"
+  "每个 App 可以单独设置每日观看分钟数。",
+  "连续观看",
+  "休息时长",
+  "护眼视频",
+  "上传 MP4/MOV 护眼视频，休息时循环播放；没有视频或播放失败时显示内置护眼动画。",
+  "上传视频",
+  "还没有护眼视频",
+  "删除视频",
+  "删除这个护眼视频？"
  ],
  "en": [
   "Screensaver",
@@ -854,11 +868,19 @@ const TEXTS = {
   "Nothing found. Try another name for it, or its package name.",
   "Shown on Home",
   "Removed from Home",
-  "Daily App Limits",
-  "Kids mode shows all apps. Set a daily watching limit for each app; when it runs out, the app exits and asks for the parental PIN.",
+  "Continuous Watching and App Limits",
+  "Kids mode shows all apps. Set how long continuous watching lasts before a break and a daily limit for each app; reaching either exits and asks for the parental PIN.",
   "{name} Time Is Up",
   "Daily App Limits",
-  "Set how many minutes each app may be watched a day; reaching the limit exits it and asks for the parental PIN."
+  "Set how many minutes each app may be watched a day.",
+  "Continuous watching",
+  "Break length",
+  "Eye-care videos",
+  "Upload local MP4/MOV eye-care videos to play during breaks. Without a video, or if playback fails, the built-in eye-care animation is shown.",
+  "Upload video",
+  "No eye-care videos yet",
+  "Delete video",
+  "Delete this eye-care video?"
  ],
  "ru": [
   "Заставка",
@@ -1071,11 +1093,19 @@ const TEXTS = {
   "Ничего не найдено. Попробуйте другое название или имя пакета.",
   "Показано на главном экране",
   "Убрано с главного экрана",
-  "Дневные лимиты приложений",
-  "Детский режим показывает все приложения. Задайте каждому дневной лимит; когда он кончается, приложение закрывается и нужен родительский PIN.",
+  "Непрерывный просмотр и лимиты",
+  "Детский режим показывает все приложения. Задайте срок непрерывного просмотра до перерыва и дневной лимит для каждого приложения; при его исчерпании приложение закрывается и нужен родительский PIN.",
   "Время «{name}» вышло",
   "Дневные лимиты приложений",
-  "Задайте, сколько минут в день можно смотреть каждое приложение; при исчерпании лимита оно закрывается и нужен родительский PIN."
+  "Задайте, сколько минут в день можно смотреть каждое приложение.",
+  "Непрерывный просмотр",
+  "Длительность перерыва",
+  "Видео для глаз",
+  "Загрузите свои видео MP4/MOV для перерыва: они будут повторяться. Без видео или при ошибке воспроизведения показывается встроенная анимация для глаз.",
+  "Загрузить видео",
+  "Видео для глаз пока нет",
+  "Удалить видео",
+  "Удалить это видео для глаз?"
  ],
  "uk": [
   "Заставка",
@@ -1288,11 +1318,19 @@ const TEXTS = {
   "Нічого не знайдено. Спробуйте іншу назву або назву пакета.",
   "Показано на головному екрані",
   "Прибрано з головного екрана",
-  "Денні ліміти застосунків",
-  "Дитячий режим показує всі застосунки. Задайте кожному денний ліміт; коли він вичерпано, застосунок закривається й потрібен батьківський PIN.",
+  "Безперервний перегляд і ліміти",
+  "Дитячий режим показує всі застосунки. Задайте тривалість безперервного перегляду до перерви та денний ліміт кожного застосунку; після вичерпання він закривається й потрібен батьківський PIN.",
   "Час «{name}» вичерпано",
   "Денні ліміти застосунків",
-  "Задайте, скільки хвилин на день можна дивитися кожен застосунок; після вичерпання ліміту він закривається й потрібен батьківський PIN."
+  "Задайте, скільки хвилин на день можна дивитися кожен застосунок.",
+  "Безперервний перегляд",
+  "Тривалість перерви",
+  "Відео для очей",
+  "Завантажте власні відео MP4/MOV для перерви: вони повторюватимуться. Без відео чи в разі помилки відтворення показується вбудована анімація для очей.",
+  "Завантажити відео",
+  "Відео для очей ще немає",
+  "Видалити відео",
+  "Видалити це відео для очей?"
  ],
  "kk": [
   "Экран қорғаушы",
@@ -1505,11 +1543,19 @@ const TEXTS = {
   "Ештеңе табылмады. Басқа атауын не бума атауын жазып көріңіз.",
   "Басты экранда көрсетілді",
   "Басты экраннан алынды",
-  "Қолданбалардың күндік шегі",
-  "Балалар режимі барлық қолданбаны көрсетеді. Әрқайсысына күндік шек қойыңыз; уақыт бітсе, қолданба жабылады да ата-ана PIN коды сұралады.",
+  "Үздіксіз көру және шектер",
+  "Балалар режимі барлық қолданбаны көрсетеді. Үзіліске дейінгі үздіксіз көру уақытын және әр қолданбаның күндік шегін қойыңыз; уақыт бітсе, қолданба жабылады да ата-ана PIN коды сұралады.",
   "«{name}» уақыты бітті",
   "Қолданбалардың күндік шегі",
-  "Әр қолданбаны күніне неше минут көруге болатынын қойыңыз; шек бітсе, ол жабылады да ата-ана PIN коды сұралады."
+  "Әр қолданбаны күніне неше минут көруге болатынын қойыңыз.",
+  "Үздіксіз көру",
+  "Үзіліс ұзақтығы",
+  "Көзге арналған бейнелер",
+  "Үзіліс кезінде қайталанып ойнайтын жергілікті MP4/MOV бейнелерін жүктеңіз. Бейне болмаса немесе ойнату қатесі болса, кіріктірілген көз анимациясы көрсетіледі.",
+  "Бейне жүктеу",
+  "Көзге арналған бейнелер әлі жоқ",
+  "Бейнені жою",
+  "Бұл көзге арналған бейнені жою керек пе?"
  ]
 };
 const LANGS = Object.keys(TEXTS);
@@ -2472,9 +2518,92 @@ function renderKids() {
 function kidsSettings() {
   const k = state.kids || {};
   const limits = Object.assign({}, k.appLimits || {});
+  const continuousOptions = Array.from(new Set([15, 30, 45, 60, 90, Number(k.continuousMinutes) || 30])).sort((a, b) => a - b);
+  const breakOptions = Array.from(new Set([5, 10, 15, 20, Number(k.breakMinutes) || 10])).sort((a, b) => a - b);
+  let continuous = Number(k.continuousMinutes) || 30;
+  let pause = Number(k.breakMinutes) || 10;
+  let sendingEye = false;
   openSheet(body => {
     body.appendChild(el('h3', '', t('kids_h')));
     body.appendChild(el('p', 'meta', t('kids_app_limits_hint')));
+    const rules = el('div', 'ks-rules');
+    const continuousSelect = el('select', 'ks-in');
+    continuousOptions.forEach(m => {
+      const o = el('option', '', m + ' ' + t('ks_minutes'));
+      o.value = String(m); o.selected = m === continuous; continuousSelect.appendChild(o);
+    });
+    continuousSelect.onchange = () => { continuous = Number(continuousSelect.value) || 30; };
+    const pauseSelect = el('select', 'ks-in');
+    breakOptions.forEach(m => {
+      const o = el('option', '', m + ' ' + t('ks_minutes'));
+      o.value = String(m); o.selected = m === pause; pauseSelect.appendChild(o);
+    });
+    pauseSelect.onchange = () => { pause = Number(pauseSelect.value) || 10; };
+    rules.append(el('span', 'txt', t('kids_continuous')), continuousSelect, el('span', 'txt', t('kids_break_length')), pauseSelect);
+    body.appendChild(rules);
+    body.appendChild(el('p', 'foot', t('kids_eye_videos_hint')));
+
+    const eyeBlock = el('div', 'kids-apps-block');
+    eyeBlock.appendChild(el('h4', '', t('kids_eye_videos')));
+    const eyeList = el('div', 'list');
+    const refreshEyeList = (videos) => {
+      eyeList.replaceChildren();
+      if (!videos.length) {
+        eyeList.appendChild(el('div', 'ks-empty', t('kids_eye_empty')));
+        return;
+      }
+      for (const video of videos) {
+        const row = el('div', 'item');
+        row.appendChild(el('span', 'txt', video.name));
+        const del = el('button', 'link', t('kids_eye_delete')); del.style.color = 'var(--danger)';
+        del.onclick = async () => {
+          if (!confirm(t('kids_eye_confirm'))) return;
+          del.disabled = true;
+          try {
+            const next = await api('api/kids/videos/delete', { id: video.id });
+            if (next.kidsLocked) { closeSheet(); return; }
+            take(next);
+            refreshEyeList((next.kids || {}).videos || []);
+          } catch (e) { del.disabled = false; toast(t('toast_video_bad')); }
+        };
+        row.appendChild(del);
+        eyeList.appendChild(row);
+      }
+    };
+    refreshEyeList(k.videos || []);
+    eyeBlock.appendChild(eyeList);
+    const uploadRow = el('label', 'item ks-upload');
+    const uploadText = el('span', 'txt', t('kids_eye_upload'));
+    const uploadInput = el('input');
+    uploadInput.type = 'file'; uploadInput.accept = '.mp4,.mov,video/mp4,video/quicktime'; uploadInput.multiple = true;
+    uploadInput.onchange = async () => {
+      const files = [...uploadInput.files];
+      if (!files.length || sendingEye) return;
+      sendingEye = true; uploadRow.setAttribute('disabled', ''); uploadText.textContent = t('sending_video', { n: 1, total: files.length });
+      let added = 0;
+      try {
+        for (const [i, file] of files.entries()) {
+          uploadText.textContent = t('sending_video', { n: i + 1, total: files.length });
+          if (!file.size || file.size > (k.videoRoom || 0)) continue;
+          const r = await fetch(base + 'api/kids/videos/send?name=' + encodeURIComponent(file.name), {
+            method: 'POST', body: file, headers: pinHeaders({ 'Content-Type': 'application/octet-stream' }),
+          });
+          if (!r.ok) throw new Error(r.status);
+          const next = await r.json();
+          kidsRefused(next);
+          if (!next.saved) continue;
+          added++;
+          take(next);
+          refreshEyeList((next.kids || {}).videos || []);
+        }
+      } catch (e) { toast(t('toast_video_bad')); }
+      sendingEye = false; uploadRow.removeAttribute('disabled'); uploadInput.value = ''; uploadText.textContent = t('kids_eye_upload');
+      toast(t('toast_videos_added', { n: added, failed: files.length - added }));
+    };
+    uploadRow.append(uploadText, uploadInput);
+    eyeBlock.appendChild(uploadRow);
+    body.appendChild(eyeBlock);
+
     const block = el('div', 'kids-apps-block');
     block.appendChild(el('h4', '', t('ks_app_limits')));
     const al = el('div', 'list');
@@ -2505,6 +2634,8 @@ function kidsSettings() {
         const next = await api('api/kids/config', {
           appLimits: (k.candidates || []).filter(c => c.pkg && !c.source && !c.folder)
             .map(c => c.pkg + '=' + (Number(limits[c.pkg]) || 0)).join('\n'),
+          continuousMinutes: String(continuous),
+          breakMinutes: String(pause),
         });
         if (next.kidsLocked) { closeSheet(); return; }
         if (!next.saved) { toast(t('ks_invalid')); return; }

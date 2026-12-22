@@ -352,4 +352,13 @@
     <string name="ss_sleep">Standby</string>
     <string name="ss_sleep_hint">No screensaver: when the time comes, the TV goes to standby, as with its power button. Many TVs then wake only with the power button.</string>
     <string name="cc_update_to">Update to %1$s</string>
+    <string name="kids_continuous_limit">Continuous watching</string>
+    <string name="kids_continuous_value">%d min</string>
+    <string name="kids_break_minutes">Break %d min</string>
+    <string name="kids_break_step_blink">Blink gently 20 times</string>
+    <string name="kids_break_step_far">Look at something far away</string>
+    <string name="kids_break_step_roll">Roll your eyes slowly</string>
+    <string name="kids_break_step_posture">Sit up straight and relax your shoulders</string>
+    <string name="kids_break_parent_end">Parent: End Break</string>
+    <string name="kids_break_eye_title">Follow the prompt and let your eyes rest</string>
 </resources>

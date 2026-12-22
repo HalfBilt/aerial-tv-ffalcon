@@ -16,9 +16,11 @@ import app.orchard.tv.MainActivity
 import app.orchard.tv.R
 import app.orchard.tv.dream.AerialDream
 import app.orchard.tv.settings.AerialSettings
+import app.orchard.tv.settings.KidsLock
 import app.orchard.tv.settings.Restricted
 import app.orchard.tv.system.DeviceProfile
 import app.orchard.tv.system.DiagLog
+import app.orchard.tv.system.SystemProbe
 
 /**
  * Children's app limits while the TV is on, wherever it is (Restricted): counts the time spent in
@@ -42,6 +44,8 @@ object KidsWatch {
     private var app: Context? = null
     private var ticking = false
     private var lastTickAt = 0L
+    private var idleSince: Long? = null
+    private var oldLock: KidsLock? = null
 
     /** The last warning's step (5 or 1 minutes), so each is said once; 0 when none is due. */
     private var warnedStep = 0
@@ -99,15 +103,24 @@ object KidsWatch {
         }
         ticking = true
         handler.removeCallbacks(loop)
-        handler.postDelayed(loop, if (watchesUsage() || !homeInFront) USAGE_TICK_MS else TICK_MS)
+        handler.postDelayed(
+            loop,
+            if (Restricted.breakUntil > System.currentTimeMillis() || watchesUsage() || !homeInFront) USAGE_TICK_MS else TICK_MS,
+        )
     }
 
     private fun tick() {
         val ctx = app ?: return
         val now = System.currentTimeMillis()
         val at = SystemClock.elapsedRealtime()
-        val since = if (lastTickAt == 0L) 0L else (at - lastTickAt).coerceAtLeast(0L)
+        val previousTickAt = lastTickAt
+        val since = if (previousTickAt == 0L) 0L else (at - previousTickAt).coerceAtLeast(0L)
         lastTickAt = at
+        if (!Restricted.active) {
+            idleSince = null
+            lastCountedFront = null
+            Restricted.lock = null
+        }
         val interactive = ctx.getSystemService<PowerManager>()?.isInteractive != false
         val watching = Restricted.active && interactive && !homeInFront && !AerialDream.showing
         val front = if (watching) foreground else null
@@ -115,44 +128,70 @@ object KidsWatch {
             foreground = front
             foregroundAt = at
         }
-        if (watching) {
+        val watchingLimited = watching && front != null && front != ctx.packageName && Restricted.appLimit(front) > 0
+        if (watchingLimited) {
+            idleSince = null
             // A gap longer than two ticks is the process held up (standby), not watching.
             val watched = since.coerceAtMost(2 * TICK_MS)
-            if (front != null) {
-                // A switch partway through the gap belongs mostly to the app that was in front.
-                val before = (foregroundAt - lastTickAt).coerceIn(0, watched)
-                val previous = lastCountedFront
-                if (previous != null && previous != front && before > 0) {
-                    Restricted.countApp(previous, before, now)
-                    Restricted.countApp(front, watched - before, now)
-                } else {
-                    Restricted.countApp(front, watched, now)
-                }
+            // A switch partway through the gap belongs mostly to the app that was in front.
+            val before = (foregroundAt - previousTickAt).coerceIn(0, watched)
+            val previous = lastCountedFront
+            val pkg = front ?: ""
+            if (previous != null && previous != pkg && before > 0 && Restricted.appLimit(previous) > 0) {
+                Restricted.countWatch(previous, before, now)
             }
-            lastCountedFront = front
+            val currentMs = if (previous != null && previous != pkg && before > 0) watched - before else watched
+            if (pkg.isNotEmpty()) restrictedCount(pkg, currentMs, now)
+            lastCountedFront = pkg
         } else {
             lastCountedFront = null
+            if (Restricted.active) {
+                val idleFrom = idleSince
+                if (idleFrom == null) idleSince = at else Restricted.countIdle((at - idleFrom).coerceAtLeast(0L), now)
+            } else {
+                idleSince = null
+            }
         }
 
-        if (watching && front != null && front != ctx.packageName &&
-            Restricted.appLockNow(front, now) != null
-        ) {
-            Restricted.noteAppDue(front)
-            if (interactive) bringBack(ctx, "${appLabel(ctx, front)} limit reached")
+        val lock = if (front != null) Restricted.lockNow(front, now) else Restricted.refreshLock(now = now)
+        if (lock != oldLock) DiagLog.i("kids: lock ${lockName(lock)}")
+        oldLock = lock
+        if (watching && lock != null && front != null) {
+            if (lock is KidsLock.AppLimit) Restricted.noteAppDue(lock.pkg)
+            if (interactive) bringBack(ctx, "${appLabel(ctx, front)} locked (${lockName(lock)})")
         }
 
         if (watching) warnIfDue(ctx, now, front)
         if (watching && watchesUsage()) keepAwayByUsage(ctx)
     }
 
+    private fun restrictedCount(pkg: String, watched: Long, now: Long) {
+        if (watched <= 0) return
+        val before = Restricted.appUsed(pkg)
+        Restricted.countWatch(pkg, watched, now)
+        val limit = Restricted.appLimit(pkg)
+        if (limit > 0 && before < limit * 60_000L && Restricted.appUsed(pkg) >= limit * 60_000L) {
+            Restricted.noteAppDue(pkg)
+        }
+    }
+
+    private fun lockName(lock: KidsLock?): String = when (lock) {
+        is KidsLock.Break -> "break until ${lock.untilMs}"
+        is KidsLock.AppLimit -> "app ${lock.pkg}"
+        null -> "none"
+    }
+
     private fun warnIfDue(ctx: Context, now: Long, front: String?) {
         if (front == null || front == ctx.packageName) return
-        if (Restricted.appLockNow(front, now) != null) {
+        if (Restricted.appLimit(front) <= 0) return
+        if (Restricted.lockNow(front, now) != null) {
             warnedStep = 0
             lastWarnedPkg = front
             return
         }
-        val until = Restricted.untilAppLockMs(front, now)
+        val appUntil = Restricted.untilAppLockMs(front, now)
+        val breakLeft = Restricted.untilBreakMs(now)?.takeIf { Restricted.appAllowUntil(front) <= now }
+        val until = listOfNotNull(appUntil, breakLeft).minOrNull()
         val step = when {
             until == null || until > 5 * 60_000L -> 0
             until > 60_000L -> 5
@@ -160,7 +199,9 @@ object KidsWatch {
         }
         if (step != 0 && (warnedStep == 0 || step < warnedStep || lastWarnedPkg != front)) {
             val minutes = ((until!! + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
-            val text = ctx.getString(R.string.kids_warn_app, appLabel(ctx, front), minutes)
+            val isBreak = breakLeft != null && breakLeft == until
+            val text = if (isBreak) ctx.getString(R.string.kids_warn_break, minutes)
+            else ctx.getString(R.string.kids_warn_app, appLabel(ctx, front), minutes)
             warn(ctx, text)
         }
         warnedStep = step
@@ -192,13 +233,19 @@ object KidsWatch {
     private val usageWorker by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "AerialKidsUsage").apply { isDaemon = true } } }
     private val usageQueryInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
 
-    /** Whether [pkg] is over its own daily limit and must be kept away. */
+    /** Whether [pkg] must be kept away: a running break blocks every app, then daily limits do. */
     fun keepsAway(ctx: Context, pkg: String): Boolean {
         if (!Restricted.active || pkg == ctx.packageName) return false
         if (pkg == keyboard(ctx)) return false
         if (bootStockHold(ctx, pkg)) return false
-        return Restricted.appLockNow(pkg) != null
+        if (Restricted.breakLock() != null) {
+            if (pkg in INPUT_SWITCHERS || SystemProbe.isSettingsApp(ctx, pkg)) return false
+            return true
+        }
+        return Restricted.appLimitLock(pkg) != null
     }
+
+    private val INPUT_SWITCHERS = setOf("com.tianci.tv")
 
     /**
      * The stock launcher in the first minutes after a boot on a TV whose profile leaves it on screen
@@ -223,7 +270,7 @@ object KidsWatch {
     /** Home Guard said it kept [pkg] away: Home names it. */
     fun noteKeptAway(ctx: Context, pkg: String) {
         DiagLog.i("kids: kept $pkg away")
-        Restricted.noteAppDue(pkg)
+        if (Restricted.breakLock() == null) Restricted.noteAppDue(pkg)
     }
 
     /** Without Home Guard, usage stats say what is in front. */
@@ -279,6 +326,7 @@ object KidsWatch {
     fun diagnosticState(): String {
         val r = Restricted
         if (!r.active) return "Kids mode off"
-        return "Kids mode active appLimits=${r.appLimits.size} due=${r.dueApp ?: "none"} ticking=$ticking"
+        return "Kids mode active appLimits=${r.appLimits.size} due=${r.dueApp ?: "none"} " +
+            "continuous=${r.continuousMs / 60_000} min breakUntil=${r.breakUntil} ticking=$ticking"
     }
 }

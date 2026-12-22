@@ -38,4 +38,50 @@ class AppLimitsTest {
     fun timeLeftIsNeverNegative() {
         assertEquals(0L, AppLimitsTime.untilLockMs(15, 20 * min, 0, now))
     }
+
+    @Test
+    fun defaultsAreThirtyMinutesThenTenMinuteBreak() {
+        assertEquals(30, AppLimitsTime.DEFAULT_CONTINUOUS_MINUTES)
+        assertEquals(10, AppLimitsTime.DEFAULT_BREAK_MINUTES)
+        val state = AppLimitsTime.watch(0, 0, 0, 30 * min, now, 30, 10)
+        assertEquals(30 * min, state.first)
+        assertEquals(0L, state.second)
+        assertEquals(now + 10 * min, state.third)
+    }
+
+    @Test
+    fun continuousTimeCarriesAcrossLimitedApps() {
+        var continuous = 0L
+        var breakUntil = 0L
+        repeat(3) {
+            val next = AppLimitsTime.watch(0, continuous, breakUntil, 10 * min, now + it, 30, 10)
+            continuous = next.second
+            breakUntil = next.third
+        }
+        assertEquals(0L, continuous)
+        assertEquals(now + 2 + 10 * min, breakUntil)
+    }
+
+    @Test
+    fun idleResetsContinuousTimeButNotDuringABreak() {
+        assertEquals(20 * min, AppLimitsTime.idle(20 * min, 0, 9 * min, 10, now))
+        assertEquals(0L, AppLimitsTime.idle(20 * min, 0, 10 * min, 10, now))
+        assertEquals(20 * min, AppLimitsTime.idle(20 * min, now + 5 * min, 10 * min, 10, now))
+    }
+
+    @Test
+    fun allowanceSuppressesBreakThenBreakIsDueWhenItEnds() {
+        val allowUntil = now + 15 * min
+        val during = AppLimitsTime.watch(0, 25 * min, 0, 10 * min, now, 30, 10, allowUntil)
+        assertEquals(35 * min, during.second)
+        assertEquals(0L, during.third)
+        // While the allowance runs, the pending break does not fire.
+        val stillAllowed = AppLimitsTime.watch(0, during.second, 0, 1 * min, now + 1 * min, 30, 10, allowUntil)
+        assertEquals(36 * min, stillAllowed.second)
+        assertEquals(0L, stillAllowed.third)
+        // Once the allowance ends, the next watching tick starts the break.
+        val after = AppLimitsTime.watch(0, during.second, 0, 1 * min, allowUntil, 30, 10, allowUntil)
+        assertEquals(0L, after.second)
+        assertEquals(allowUntil + 10 * min, after.third)
+    }
 }

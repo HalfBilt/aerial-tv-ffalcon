@@ -344,4 +344,13 @@
     <string name="ss_sleep">Ұйқы</string>
     <string name="ss_sleep_hint">Экран сақтағышсыз: уақыт келгенде теледидар қуат түймесін басқандай күту режиміне өтеді. Көп теледидар кейін тек қуат түймесімен қосылады.</string>
     <string name="cc_update_to">%1$s нұсқасына жаңарту</string>
+    <string name="kids_continuous_limit">Үздіксіз көру</string>
+    <string name="kids_continuous_value">%d мин үздіксіз</string>
+    <string name="kids_break_minutes">%d мин үзіліс</string>
+    <string name="kids_break_step_blink">20 рет жай кірпік қағыңыз</string>
+    <string name="kids_break_step_far">Алыстағы нәрсеге қараңыз</string>
+    <string name="kids_break_step_roll">Көзді баяу айналдырыңыз</string>
+    <string name="kids_break_step_posture">Түзу отырып, иығыңызды босатыңыз</string>
+    <string name="kids_break_parent_end">Ата-ана: үзілісті аяқтау</string>
+    <string name="kids_break_eye_title">Нұсқаулықты орындап, көзіңізге демалыс беріңіз</string>
 </resources>

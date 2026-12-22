@@ -2394,7 +2394,7 @@ class HomeGuardService : AccessibilityService() {
         // activity and input switches are left to the rest below.
         if (isActivity(pkg, cls) && pkg !in SOURCE_SWITCHERS && stockHomes[pkg]?.contains(cls) != true && KidsWatch.keepsAway(this, pkg)) {
             Log.i(TAG, "$pkg kept away by Kids mode; bringing Aerial back")
-            if (Restricted.appLockNow(pkg) != null) {
+            if (Restricted.breakLock() == null && Restricted.appLimitLock(pkg) != null) {
                 Restricted.noteAppDue(pkg)
             }
             KidsWatch.noteKeptAway(this, pkg)

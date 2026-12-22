@@ -509,9 +509,10 @@ class MainActivity : ComponentActivity() {
         val pkg = AerialSettings.bootApp
         if (id == null && pkg == null) return
         // Every app stays available; one that reached its own daily limit waits for the PIN on Home.
-        if (Restricted.active && pkg != null && Restricted.appLockNow(pkg) != null) {
-            Restricted.noteAppDue(pkg)
-            DiagLog.i("$reason: $pkg is over its daily limit; not opening it")
+        if (Restricted.active && (Restricted.breakLock() != null || (pkg != null && Restricted.appLimitLock(pkg) != null))) {
+            if (pkg != null) Restricted.noteAppDue(pkg)
+            KidsWatch.poke()
+            DiagLog.i("$reason: $pkg is locked; not opening it")
             return
         }
         if (!again && SystemClock.elapsedRealtime() - bootSourceOpenedAt < 15_000) {
@@ -1235,9 +1236,10 @@ class MainActivity : ComponentActivity() {
         // A limited app whose daily time ran out stays closed and asks for the parental PIN on Home.
         if (Restricted.active) {
             val realPkg = app.appPackage
-            if (realPkg != null && Restricted.appLockNow(realPkg) != null) {
-                Restricted.noteAppDue(realPkg)
-                DiagLog.i("kids: ${app.key} over its daily limit; not opened")
+            if (Restricted.breakLock() != null || (realPkg != null && Restricted.appLimitLock(realPkg) != null)) {
+                if (realPkg != null) Restricted.noteAppDue(realPkg)
+                KidsWatch.poke()
+                DiagLog.i("kids: ${app.key} locked; not opened")
                 return
             }
         }

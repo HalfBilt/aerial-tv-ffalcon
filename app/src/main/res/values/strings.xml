@@ -305,6 +305,10 @@
     <string name="kids_apps_hint">Home shows them in the order picked. Apps installed later are not added.</string>
     <string name="kids_app_limits">Daily App Limits</string>
     <string name="kids_app_limits_hint">Press an app to cycle its daily limit: no limit, 15, 30, 60 or 120 minutes. When its time is up, the app exits and asks for the parental PIN. The Home screen is not changed. Folders cannot be limited here.</string>
+    <string name="kids_setup_subtitle">Keep the normal Home and icon size. Only the apps you choose here get a daily limit.</string>
+    <string name="kids_setup_count">%d apps limited</string>
+    <string name="kids_setup_footer">Press OK to change a daily limit · Changes apply at once · Press Back to close</string>
+    <string name="kids_app_limits_cell">%1$s, %2$s</string>
     <string name="kids_app_limits_switch">Daily App Limits</string>
     <string name="kids_app_limit_badge">%d min</string>
     <string name="kids_sources_note">With an input picked, the remote’s input key can also switch to the TV’s other inputs: they share one player, which Aerial cannot tell apart.</string>

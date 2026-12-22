@@ -22,8 +22,8 @@ android {
         // 雷鸟/TCL 专用版（个人维护分支）。基线是上游 2.34（versionCode 195），
         // 我们自己的每次构建把版本号往后加：versionCode = 195xx，versionName = 2.34.x。
         // 这样既不和上游撞号，电视也能用自带检查器认出我们的新版本。
-        versionCode = 19503
-        versionName = "2.34.3"
+        versionCode = 19504
+        versionName = "2.34.4"
         // `./gradlew -Pdiag ...`: a build for one reporter's TV whose logcat shows no app lines;
         // see system/DiagLog.kt.
         val diag = project.hasProperty("diag")

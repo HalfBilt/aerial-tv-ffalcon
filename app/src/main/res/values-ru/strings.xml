@@ -297,6 +297,10 @@
     <string name="kids_apps_hint">Показываются в порядке выбора. Новые приложения сами не добавляются.</string>
     <string name="kids_app_limits">Дневные лимиты приложений</string>
     <string name="kids_app_limits_hint">Нажмите на приложение, чтобы выбрать дневной лимит: без лимита, 15, 30, 60 или 120 минут. Когда время выйдет, приложение закроется и запросит родительский PIN. Главный экран не меняется. Папки здесь ограничить нельзя.</string>
+    <string name="kids_setup_subtitle">Обычный главный экран и размер значков не меняются. Дневной лимит получают только выбранные здесь приложения.</string>
+    <string name="kids_setup_count">Ограничено приложений: %d</string>
+    <string name="kids_setup_footer">Нажмите OK, чтобы изменить лимит · Изменения применяются сразу · Назад — закрыть</string>
+    <string name="kids_app_limits_cell">%1$s, %2$s</string>
     <string name="kids_app_limits_switch">Дневные лимиты приложений</string>
     <string name="kids_app_limit_badge">%d мин</string>
     <string name="kids_sources_note">Если выбран вход, кнопкой входов на пульте можно переключиться и на другие входы телевизора: у них общий плеер, и Aerial их не различает.</string>

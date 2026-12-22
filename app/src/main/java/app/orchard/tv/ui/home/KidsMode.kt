@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,9 +37,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -75,11 +73,20 @@ fun durationText(ms: Long): String {
 }
 
 /**
- * Children's app limits, reached from Personalize behind the PIN: a daily watching limit for each
- * app on the right. Each choice is kept at once and enforced while any limit is set.
+ * Children's app limits, reached from Personalize behind the PIN. The normal Home is untouched;
+ * this page only chooses a daily watching limit for individual apps.
  */
 @Composable
 fun KidsSetupSheet(visible: Boolean, candidates: List<AppEntry>, onDismiss: () -> Unit) {
+    val limitable = remember(candidates) { candidates.filter { it.source == null && it.folder == null } }
+    val limits = Restricted.appLimits
+    val limitedCount = limitable.count { app -> (limits[app.appPackage ?: app.packageName] ?: 0) > 0 }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(visible, limitable.size) {
+        if (!visible || limitable.isEmpty()) return@LaunchedEffect
+        withFrameNanos { }
+        runCatching { first.requestFocus() }
+    }
     BackHandler(enabled = visible, onBack = onDismiss)
     AnimatedVisibility(
         visible = visible,
@@ -88,95 +95,136 @@ fun KidsSetupSheet(visible: Boolean, candidates: List<AppEntry>, onDismiss: () -
         modifier = Modifier.fillMaxSize(),
     ) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
-            Row(
+            Column(
                 Modifier
                     .width(912.dp)
                     .height(500.dp)
                     .consumeTaps()
                     .liquidGlass(28.dp)
-                    .padding(start = 28.dp, end = 20.dp, top = 24.dp, bottom = 16.dp),
+                    .padding(horizontal = 28.dp, vertical = 22.dp),
             ) {
-                SetupSettings(candidates.isEmpty(), Modifier.width(320.dp).fillMaxHeight())
-                Spacer(Modifier.width(24.dp))
-                AllowedApps(candidates, Modifier.weight(1f).fillMaxHeight())
-            }
-        }
-    }
-}
-
-@Composable
-private fun SetupSettings(hasApps: Boolean, modifier: Modifier) {
-    Column(modifier.verticalScroll(rememberScrollState())) {
-        BasicText(stringResource(R.string.kids_title), style = Type.LargeTitle)
-        BasicText(stringResource(R.string.kids_hint), style = Type.Callout, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
-        if (!hasApps) {
-            BasicText(stringResource(R.string.kids_loading), style = Type.Caption.copy(color = Palette.Orange), maxLines = 2)
-        }
-        Spacer(Modifier.height(12.dp))
-    }
-}
-
-/** On the right: every app with an optional daily limit, cycled 0/15/30/60/120 on each press. */
-@Composable
-private fun AllowedApps(candidates: List<AppEntry>, modifier: Modifier) {
-    AppLimits(candidates, modifier)
-}
-
-@Composable
-private fun AppLimits(candidates: List<AppEntry>, modifier: Modifier) {
-    val limits = Restricted.appLimits
-    Column(modifier) {
-        BasicText(stringResource(R.string.kids_app_limits), style = Type.Headline)
-        BasicText(
-            stringResource(R.string.kids_app_limits_hint),
-            style = Type.Caption.copy(color = Palette.SecondaryLabel),
-            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
-        )
-        Column(
-            Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-        ) {
-            val limitable = candidates.filter { it.source == null && it.folder == null }
-            limitable.chunked(3).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(bottom = 12.dp)) {
-                    row.forEach { app ->
-                        val pkg = app.appPackage ?: app.packageName
-                        run {
-                            val minutes = limits[pkg] ?: 0
-                            Pressable(
-                                onClick = { Restricted.cycleAppLimit(pkg); KidsWatch.poke() },
-                                focusedScale = 1.08f,
-                            ) { state ->
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Box {
-                                        MiniTile(app, state.focused, Modifier.size(112.dp, 63.dp))
-                                        if (minutes > 0) {
-                                            Box(
-                                                Modifier.align(Alignment.BottomEnd).padding(3.dp)
-                                                    .clip(RoundedCornerShape(8.dp)).background(Palette.Orange)
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                                            ) {
-                                                BasicText(
-                                                    stringResource(R.string.kids_app_limit_badge, minutes),
-                                                    style = Type.Caption.copy(color = Color.White),
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Spacer(Modifier.height(5.dp))
-                                    BasicText(
-                                        app.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        style = Type.Caption.copy(color = if (state.focused || minutes > 0) Palette.Label else Palette.SecondaryLabel),
-                                        modifier = Modifier.width(112.dp),
-                                    )
-                                }
-                            }
-                        }
+                SetupHeader(limitedCount)
+                Spacer(Modifier.height(16.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BasicText(stringResource(R.string.kids_app_limits), style = Type.Headline, modifier = Modifier.weight(1f))
+                    if (limitable.isEmpty()) {
+                        BasicText(stringResource(R.string.kids_loading), style = Type.Caption.copy(color = Palette.Orange))
                     }
                 }
+                Spacer(Modifier.height(10.dp))
+                AppLimitGrid(limitable, limits, first, Modifier.weight(1f).fillMaxWidth())
+                Spacer(Modifier.height(10.dp))
+                BasicText(
+                    stringResource(R.string.kids_setup_footer),
+                    style = Type.Caption.copy(color = Palette.TertiaryLabel),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun SetupHeader(limited: Int) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(46.dp).clip(CircleShape).background(Palette.Orange.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            GlyphIcon(Glyph.Kids, Palette.Orange, 24.dp)
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            BasicText(stringResource(R.string.kids_title), style = Type.LargeTitle)
+            BasicText(
+                stringResource(R.string.kids_setup_subtitle),
+                style = Type.Callout,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        if (limited > 0) {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Palette.Orange.copy(alpha = 0.16f))
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                BasicText(
+                    stringResource(R.string.kids_setup_count, limited),
+                    style = Type.Caption.copy(color = Palette.Orange),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppLimitGrid(candidates: List<AppEntry>, limits: Map<String, Int>, first: FocusRequester, modifier: Modifier) {
+    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 7.dp, vertical = 4.dp)) {
+        candidates.chunked(5).forEachIndexed { rowIndex, row ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+            ) {
+                row.forEachIndexed { columnIndex, app ->
+                    val pkg = app.appPackage ?: app.packageName
+                    AppLimitCell(
+                        app = app,
+                        minutes = limits[pkg] ?: 0,
+                        focusRequester = first.takeIf { rowIndex == 0 && columnIndex == 0 },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppLimitCell(
+    app: AppEntry,
+    minutes: Int,
+    focusRequester: FocusRequester?,
+    modifier: Modifier,
+) {
+    val pkg = app.appPackage ?: app.packageName
+    val limitText = if (minutes > 0) stringResource(R.string.kids_app_limit_badge, minutes) else stringResource(R.string.kids_no_limit)
+    Pressable(
+        onClick = { Restricted.cycleAppLimit(pkg); KidsWatch.poke() },
+        focusRequester = focusRequester,
+        focusedScale = 1.06f,
+        modifier = modifier,
+        label = stringResource(R.string.kids_app_limits_cell, app.label, limitText),
+    ) { state ->
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            MiniTile(app, state.focused, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+            Spacer(Modifier.height(6.dp))
+            BasicText(
+                app.label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = Type.Caption.copy(
+                    color = if (state.focused) Palette.Label else Palette.SecondaryLabel,
+                    textAlign = TextAlign.Center,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(2.dp))
+            BasicText(
+                limitText,
+                maxLines = 1,
+                style = Type.Caption.copy(
+                    color = when {
+                        minutes > 0 -> Palette.Orange
+                        state.focused -> Palette.Label
+                        else -> Palette.TertiaryLabel
+                    }
+                ),
+            )
         }
     }
 }

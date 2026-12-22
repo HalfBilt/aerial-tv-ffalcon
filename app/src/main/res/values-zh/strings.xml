@@ -276,11 +276,11 @@
 
     <!-- Kids and Elders mode (settings/Restricted) -->
     <string name="kids_title">儿童模式</string>
-    <string name="kids_hint">保留正常桌面。给需要限制的 App 设置每天观看时长；时间到了会自动退出这个 App，输入家长密码才能继续。没有设置时长的 App 不受限制。</string>
+    <string name="kids_hint">保留正常桌面。给选中的 App 设置单次时长和全天总时长；到时自动退出这个 App。</string>
     <string name="kids_kind">给谁用</string>
     <string name="kids_kind_kids">儿童</string>
     <string name="kids_kind_elders">长辈</string>
-    <string name="kids_kind_kids_hint">给孩子：所有 App 都显示，可以给某个 App 单独设置每天能看几分钟；时间到了直接退出，需要家长密码才能继续。</string>
+    <string name="kids_kind_kids_hint">所有 App 都显示。可以给每个 App 设置单次时长和全天总时长：单次到了先锁屏护眼休息，全天用完需要家长密码。</string>
     <string name="kids_kind_elders_hint">给老人：磁贴更大、都显示名称、焦点有白框，不会误操作把 App 弄乱。</string>
     <string name="kids_block">其他 App</string>
     <string name="kids_block_on">拦住</string>
@@ -294,7 +294,7 @@
     <string name="kids_latest">最晚到</string>
     <string name="kids_latest_hint">早上 %s 前和这个时间以后不能看电视。手机页上可以设成任意时间。</string>
     <string name="kids_break">休息</string>
-    <string name="kids_break_hint">每看这么多分钟，休息 %d 分钟。</string>
+    <string name="kids_break_hint">单次时长到了以后，休息这么多分钟。</string>
     <string name="kids_start_kids">进入儿童模式</string>
     <string name="kids_start_elders">进入长辈模式</string>
     <string name="kids_pick_first">先在右边选至少一个 App。</string>
@@ -303,10 +303,10 @@
     <string name="kids_apps">显示的 App · %d 个</string>
     <string name="kids_apps_hint">桌面按选择的顺序显示。以后新装的 App 不会自动加进来。</string>
     <string name="kids_app_limits">App 每日时长</string>
-    <string name="kids_app_limits_hint">按一下 App 可以循环切换每日时长：不限、15、30、60、120 分钟。时间到了会自动退出这个 App，需要输入家长密码。不会改变桌面布局。文件夹暂不支持单独限时。</string>
-    <string name="kids_setup_subtitle">保留正常桌面和图标大小，只限制你在这里选中的 App。</string>
+    <string name="kids_app_limits_hint">点开 App 分别设置单次时长和全天总时长。单次到了先锁屏播放护眼内容，休息结束自动解锁；全天用完需要家长密码。文件夹暂不支持单独限时。</string>
+    <string name="kids_setup_subtitle">保留正常桌面和图标大小，只在你选中的 App 里设置单次时长和全天总时长。</string>
     <string name="kids_setup_count">已限制 %d 个 App</string>
-    <string name="kids_setup_footer">按 OK 切换每日时长 · 设置立即生效 · 按返回关闭</string>
+    <string name="kids_setup_footer">按 OK 打开 App 时长设置 · 设置立即生效 · 按返回关闭</string>
     <string name="kids_app_limits_cell">%1$s，%2$s</string>
     <string name="kids_app_limits_switch">App 每日时长</string>
     <string name="kids_app_limit_badge">%d 分钟</string>
@@ -342,7 +342,7 @@
     <string name="kids_blocked">App 使用时间到了</string>
     <string name="kids_warn">还能看 %d 分钟</string>
     <string name="kids_warn_app">「%1$s」今天还能看 %2$d 分钟</string>
-    <string name="kids_warn_break">%d 分钟后休息一下</string>
+    <string name="kids_warn_break">%d 分钟后开始护眼休息</string>
     <string name="a11y_delete">删除</string>
     <string name="cc_about">关于 Aerial</string>
     <string name="cc_about_update">软件更新</string>
@@ -351,7 +351,7 @@
     <string name="ss_sleep">待机</string>
     <string name="ss_sleep_hint">不放屏保：时间到了让电视待机，和按电源键一样。很多电视之后只能用电源键开机。</string>
     <string name="cc_update_to">更新到 %1$s</string>
-    <string name="kids_continuous_limit">连续观看</string>
+    <string name="kids_continuous_limit">单次时长</string>
     <string name="kids_continuous_value">连续 %d 分钟</string>
     <string name="kids_break_minutes">休息 %d 分钟</string>
     <string name="kids_break_step_blink">轻轻眨眼 20 次</string>
@@ -360,4 +360,21 @@
     <string name="kids_break_step_posture">坐直身体，放松肩膀</string>
     <string name="kids_break_parent_end">家长提前结束</string>
     <string name="kids_break_eye_title">跟着提示做，让眼睛休息一下</string>
+    <string name="kids_app_session">单次时长</string>
+    <string name="kids_app_daily">全天总时长</string>
+    <string name="kids_app_session_badge">单次 %d 分钟</string>
+    <string name="kids_app_session_off">单次不限</string>
+    <string name="kids_app_daily_badge">全天 %d 分钟</string>
+    <string name="kids_app_daily_off">全天不限</string>
+    <string name="kids_app_timing">%s 时长</string>
+    <string name="kids_app_timing_hint">单次时长到了会锁屏并播放护眼动画，休息结束后自动解锁；全天总时长用完需要输入家长密码。</string>
+    <string name="kids_apps_back">返回 App 列表</string>
+    <string name="kids_default_session">默认单次时长</string>
+    <string name="kids_eye_mode">护眼内容</string>
+    <string name="kids_eye_animation">内置动画</string>
+    <string name="kids_eye_videos_mode">上传视频</string>
+    <string name="kids_eye_pace">动画节奏</string>
+    <string name="kids_eye_relaxed">慢</string>
+    <string name="kids_eye_standard">标准</string>
+    <string name="kids_eye_brisk">快</string>
 </resources>

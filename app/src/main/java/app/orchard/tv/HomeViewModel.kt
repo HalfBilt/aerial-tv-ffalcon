@@ -231,7 +231,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         // Into or out of Kids mode, or app limits chosen: Home stays the same, the phone's list
         // may change.
         viewModelScope.launch {
-            snapshotFlow { listOf(Restricted.appLimits, overlay == Overlay.Kids, AerialSettings.pinSet) }.drop(1).collect {
+            snapshotFlow { listOf(Restricted.appLimits, Restricted.appSessions, overlay == Overlay.Kids, AerialSettings.pinSet) }.drop(1).collect {
                 if (loaded) arrange()
             }
         }

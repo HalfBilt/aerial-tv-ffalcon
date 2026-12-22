@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import app.orchard.tv.MainActivity
+import app.orchard.tv.settings.Restricted
 import app.orchard.tv.system.DiagLog
 import app.orchard.tv.system.MissingClipboard
 import app.orchard.tv.ui.theme.canvasDensity
@@ -51,6 +52,12 @@ class AerialDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
 
     override fun onCreate() {
         super.onCreate()
+        // A kids break or daily lock is its own screen, never the TV screensaver.
+        if (Restricted.active && (Restricted.breakLock() != null || Restricted.lock != null)) {
+            DiagLog.i("dream skipped: kids lock is up")
+            finish()
+            return
+        }
         savedState.performRestore(null)
         registry.currentState = Lifecycle.State.CREATED
     }

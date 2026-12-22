@@ -269,11 +269,11 @@
 
     <!-- Kids and Elders mode (settings/Restricted) -->
     <string name="kids_title">Детский режим</string>
-    <string name="kids_hint">Обычный главный экран остаётся прежним. Задайте дневной лимит для нужных приложений; когда время выходит, приложение закрывается и требует родительский PIN. Приложения без лимита не ограничиваются.</string>
+    <string name="kids_hint">Обычный главный экран остаётся прежним. Задайте выбранным приложениям лимит одного сеанса и дневной лимит; при достижении приложение закрывается.</string>
     <string name="kids_kind">Для кого</string>
     <string name="kids_kind_kids">Дети</string>
     <string name="kids_kind_elders">Пожилые</string>
-    <string name="kids_kind_kids_hint">Для детей: видны все приложения; задайте каждому лимит минут в день. Когда время вышло, приложение закрывается и нужен родительский PIN.</string>
+    <string name="kids_kind_kids_hint">Видны все приложения. Задайте каждому лимит одного сеанса и дневной лимит: перерыв для глаз, затем родительский PIN.</string>
     <string name="kids_kind_elders_hint">Для пожилых: крупные плитки с названиями и белая рамка фокуса, ничего не сдвинуть случайно.</string>
     <string name="kids_block">Другие приложения</string>
     <string name="kids_block_on">Не пускать</string>
@@ -287,7 +287,7 @@
     <string name="kids_latest">До</string>
     <string name="kids_latest_hint">Телевизор недоступен до %s и с этого времени. На странице для телефона можно задать любое время.</string>
     <string name="kids_break">Перерывы</string>
-    <string name="kids_break_hint">После стольких минут просмотра — перерыв на %d мин.</string>
+    <string name="kids_break_hint">После лимита одного сеанса — отдых для глаз столько минут.</string>
     <string name="kids_start_kids">Включить детский режим</string>
     <string name="kids_start_elders">Включить режим для пожилых</string>
     <string name="kids_pick_first">Сначала выберите справа хотя бы одно приложение.</string>
@@ -296,10 +296,10 @@
     <string name="kids_apps">Приложения · %d</string>
     <string name="kids_apps_hint">Показываются в порядке выбора. Новые приложения сами не добавляются.</string>
     <string name="kids_app_limits">Дневные лимиты приложений</string>
-    <string name="kids_app_limits_hint">Нажмите на приложение, чтобы выбрать дневной лимит: без лимита, 15, 30, 60 или 120 минут. Когда время выйдет, приложение закроется и запросит родительский PIN. Главный экран не меняется. Папки здесь ограничить нельзя.</string>
-    <string name="kids_setup_subtitle">Обычный главный экран и размер значков не меняются. Дневной лимит получают только выбранные здесь приложения.</string>
+    <string name="kids_app_limits_hint">Откройте приложение, чтобы задать лимит одного сеанса и дневной лимит. Лимит сеанса блокирует экран с анимацией для глаз; дневной требует родительский PIN.</string>
+    <string name="kids_setup_subtitle">Обычный главный экран и размер значков не меняются. Лимиты получают только выбранные здесь приложения.</string>
     <string name="kids_setup_count">Ограничено приложений: %d</string>
-    <string name="kids_setup_footer">Нажмите OK, чтобы изменить лимит · Изменения применяются сразу · Назад — закрыть</string>
+    <string name="kids_setup_footer">Нажмите OK, чтобы открыть приложение · Изменения применяются сразу · Назад — закрыть</string>
     <string name="kids_app_limits_cell">%1$s, %2$s</string>
     <string name="kids_app_limits_switch">Дневные лимиты приложений</string>
     <string name="kids_app_limit_badge">%d мин</string>
@@ -335,7 +335,7 @@
     <string name="kids_blocked">Лимит приложения исчерпан</string>
     <string name="kids_warn">Осталось %d мин</string>
     <string name="kids_warn_app">«%1$s»: осталось %2$d мин сегодня</string>
-    <string name="kids_warn_break">Перерыв через %d мин</string>
+    <string name="kids_warn_break">Перерыв для глаз через %d мин</string>
     <string name="a11y_delete">Удалить</string>
     <string name="cc_about">Об Aerial</string>
     <string name="cc_about_update">Обновление</string>
@@ -344,7 +344,7 @@
     <string name="ss_sleep">Сон</string>
     <string name="ss_sleep_hint">Без заставки: по истечении времени телевизор уходит в режим ожидания, как от кнопки питания. Многие телевизоры потом включаются только кнопкой питания.</string>
     <string name="cc_update_to">Обновить до %1$s</string>
-    <string name="kids_continuous_limit">Непрерывный просмотр</string>
+    <string name="kids_continuous_limit">Один сеанс</string>
     <string name="kids_continuous_value">%d мин подряд</string>
     <string name="kids_break_minutes">Перерыв %d мин</string>
     <string name="kids_break_step_blink">Мягко поморгайте 20 раз</string>
@@ -353,4 +353,21 @@
     <string name="kids_break_step_posture">Сядьте ровно и расслабьте плечи</string>
     <string name="kids_break_parent_end">Родитель: закончить перерыв</string>
     <string name="kids_break_eye_title">Следуйте подсказке и дайте глазам отдохнуть</string>
+    <string name="kids_app_session">Один сеанс</string>
+    <string name="kids_app_daily">Всего за день</string>
+    <string name="kids_app_session_badge">1x %d мин</string>
+    <string name="kids_app_session_off">1x нет</string>
+    <string name="kids_app_daily_badge">День %d мин</string>
+    <string name="kids_app_daily_off">День нет</string>
+    <string name="kids_app_timing">Время: %s</string>
+    <string name="kids_app_timing_hint">Когда лимит одного сеанса достигнут, экран блокируется и идёт зарядка для глаз до конца перерыва; дневной лимит требует родительский PIN.</string>
+    <string name="kids_apps_back">К приложениям</string>
+    <string name="kids_default_session">Лимит сеанса</string>
+    <string name="kids_eye_mode">Для глаз</string>
+    <string name="kids_eye_animation">Встроенная анимация</string>
+    <string name="kids_eye_videos_mode">Загруженные видео</string>
+    <string name="kids_eye_pace">Темп анимации</string>
+    <string name="kids_eye_relaxed">Медленно</string>
+    <string name="kids_eye_standard">Обычно</string>
+    <string name="kids_eye_brisk">Быстро</string>
 </resources>

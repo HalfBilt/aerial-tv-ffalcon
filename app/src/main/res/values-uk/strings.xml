@@ -269,11 +269,11 @@
 
     <!-- Kids and Elders mode (settings/Restricted) -->
     <string name="kids_title">Дитячий режим</string>
-    <string name="kids_hint">Звичайний головний екран лишається незмінним. Задайте денний ліміт для потрібних застосунків; коли час вичерпано, застосунок закривається й просить батьківський PIN. Застосунки без ліміту не обмежуються.</string>
+    <string name="kids_hint">Звичайний головний екран лишається незмінним. Задайте вибраним застосункам ліміт одного сеансу й денний ліміт; після вичерпання застосунок закривається.</string>
     <string name="kids_kind">Для кого</string>
     <string name="kids_kind_kids">Діти</string>
     <string name="kids_kind_elders">Літні</string>
-    <string name="kids_kind_kids_hint">Для дітей: видно всі застосунки; задайте кожному ліміт хвилин на день. Коли час вичерпано, застосунок закривається й запитує батьківський PIN.</string>
+    <string name="kids_kind_kids_hint">Видно всі застосунки. Задайте кожному ліміт одного сеансу й денний ліміт: перерва для очей, потім батьківський PIN.</string>
     <string name="kids_kind_elders_hint">Для літніх: великі плитки з назвами й біла рамка фокуса, нічого не зсунути випадково.</string>
     <string name="kids_block">Інші застосунки</string>
     <string name="kids_block_on">Не пускати</string>
@@ -287,7 +287,7 @@
     <string name="kids_latest">До</string>
     <string name="kids_latest_hint">Телевізор недоступний до %s і з цього часу. На сторінці для телефона можна задати будь-який час.</string>
     <string name="kids_break">Перерви</string>
-    <string name="kids_break_hint">Після стількох хвилин перегляду — перерва на %d хв.</string>
+    <string name="kids_break_hint">Після ліміту одного сеансу — відпочинок для очей стільки хвилин.</string>
     <string name="kids_start_kids">Увімкнути дитячий режим</string>
     <string name="kids_start_elders">Увімкнути режим для літніх</string>
     <string name="kids_pick_first">Спершу виберіть праворуч хоча б один застосунок.</string>
@@ -296,10 +296,10 @@
     <string name="kids_apps">Застосунки · %d</string>
     <string name="kids_apps_hint">Показуються в порядку вибору. Нові застосунки самі не додаються.</string>
     <string name="kids_app_limits">Денні ліміти застосунків</string>
-    <string name="kids_app_limits_hint">Натисніть застосунок, щоб вибрати денний ліміт: без ліміту, 15, 30, 60 або 120 хвилин. Коли час вийде, застосунок закриється й попросить батьківський PIN. Головний екран не змінюється. Теки тут обмежити не можна.</string>
-    <string name="kids_setup_subtitle">Звичайний головний екран і розмір значків не змінюються. Денний ліміт отримують лише вибрані тут застосунки.</string>
+    <string name="kids_app_limits_hint">Відкрийте застосунок, щоб задати ліміт одного сеансу й денний ліміт. Ліміт сеансу блокує екран з анімацією для очей; денний потребує батьківський PIN.</string>
+    <string name="kids_setup_subtitle">Звичайний головний екран і розмір значків не змінюються. Ліміти отримують лише вибрані тут застосунки.</string>
     <string name="kids_setup_count">Обмежено застосунків: %d</string>
-    <string name="kids_setup_footer">Натисніть OK, щоб змінити ліміт · Зміни застосовуються одразу · Назад — закрити</string>
+    <string name="kids_setup_footer">Натисніть OK, щоб відкрити застосунок · Зміни застосовуються одразу · Назад — закрити</string>
     <string name="kids_app_limits_cell">%1$s, %2$s</string>
     <string name="kids_app_limits_switch">Денні ліміти застосунків</string>
     <string name="kids_app_limit_badge">%d хв</string>
@@ -335,7 +335,7 @@
     <string name="kids_blocked">Ліміт застосунку вичерпано</string>
     <string name="kids_warn">Лишилося %d хв</string>
     <string name="kids_warn_app">«%1$s»: лишилося %2$d хв сьогодні</string>
-    <string name="kids_warn_break">Перерва за %d хв</string>
+    <string name="kids_warn_break">Перерва для очей за %d хв</string>
     <string name="a11y_delete">Видалити</string>
     <string name="cc_about">Про Aerial</string>
     <string name="cc_about_update">Оновлення</string>
@@ -344,7 +344,7 @@
     <string name="ss_sleep">Сон</string>
     <string name="ss_sleep_hint">Без заставки: коли мине час, телевізор переходить у режим очікування, як від кнопки живлення. Багато телевізорів потім вмикаються лише кнопкою живлення.</string>
     <string name="cc_update_to">Оновити до %1$s</string>
-    <string name="kids_continuous_limit">Безперервний перегляд</string>
+    <string name="kids_continuous_limit">Один сеанс</string>
     <string name="kids_continuous_value">%d хв поспіль</string>
     <string name="kids_break_minutes">Перерва %d хв</string>
     <string name="kids_break_step_blink">Лагідно кліпніть 20 разів</string>
@@ -353,4 +353,21 @@
     <string name="kids_break_step_posture">Сядьте рівно й розслабте плечі</string>
     <string name="kids_break_parent_end">Батьки: завершити перерву</string>
     <string name="kids_break_eye_title">Виконуйте підказку й дайте очам відпочити</string>
+    <string name="kids_app_session">Один сеанс</string>
+    <string name="kids_app_daily">Усього за день</string>
+    <string name="kids_app_session_badge">1x %d хв</string>
+    <string name="kids_app_session_off">1x немає</string>
+    <string name="kids_app_daily_badge">День %d хв</string>
+    <string name="kids_app_daily_off">День немає</string>
+    <string name="kids_app_timing">Час: %s</string>
+    <string name="kids_app_timing_hint">Коли досягнуто ліміт одного сеансу, екран блокується й іде відпочинок для очей до кінця перерви; денний ліміт потребує батьківський PIN.</string>
+    <string name="kids_apps_back">До застосунків</string>
+    <string name="kids_default_session">Ліміт сеансу</string>
+    <string name="kids_eye_mode">Для очей</string>
+    <string name="kids_eye_animation">Вбудована анімація</string>
+    <string name="kids_eye_videos_mode">Завантажені відео</string>
+    <string name="kids_eye_pace">Темп анімації</string>
+    <string name="kids_eye_relaxed">Повільно</string>
+    <string name="kids_eye_standard">Звичайно</string>
+    <string name="kids_eye_brisk">Швидко</string>
 </resources>

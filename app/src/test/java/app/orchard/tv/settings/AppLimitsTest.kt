@@ -44,26 +44,24 @@ class AppLimitsTest {
         assertEquals(30, AppLimitsTime.DEFAULT_CONTINUOUS_MINUTES)
         assertEquals(10, AppLimitsTime.DEFAULT_BREAK_MINUTES)
         val state = AppLimitsTime.watch(0, 0, 0, 30 * min, now, 30, 10)
-        assertEquals(30 * min, state.first)
-        assertEquals(0L, state.second)
-        assertEquals(now + 10 * min, state.third)
+        assertEquals(30 * min, state.usedMs)
+        assertEquals(0L, state.sessionMs)
+        assertEquals(now + 10 * min, state.breakUntil)
     }
 
     @Test
-    fun continuousTimeCarriesAcrossLimitedApps() {
-        var continuous = 0L
-        var breakUntil = 0L
-        repeat(3) {
-            val next = AppLimitsTime.watch(0, continuous, breakUntil, 10 * min, now + it, 30, 10)
-            continuous = next.second
-            breakUntil = next.third
-        }
-        assertEquals(0L, continuous)
-        assertEquals(now + 2 + 10 * min, breakUntil)
+    fun sessionTimeCarriesAcrossAppsButEachAppHasItsOwnCounter() {
+        val first = AppLimitsTime.watch(0, 0, 0, 10 * min, now, 30, 10)
+        assertEquals(10 * min, first.sessionMs)
+        val other = AppLimitsTime.watch(0, 0, 0, 10 * min, now, 15, 10)
+        assertEquals(10 * min, other.sessionMs)
+        val done = AppLimitsTime.watch(0, 20 * min, 0, 10 * min, now + 1, 30, 10)
+        assertEquals(0L, done.sessionMs)
+        assertEquals(now + 1 + 10 * min, done.breakUntil)
     }
 
     @Test
-    fun idleResetsContinuousTimeButNotDuringABreak() {
+    fun idleResetsSingleWatchTimeButNotDuringABreak() {
         assertEquals(20 * min, AppLimitsTime.idle(20 * min, 0, 9 * min, 10, now))
         assertEquals(0L, AppLimitsTime.idle(20 * min, 0, 10 * min, 10, now))
         assertEquals(20 * min, AppLimitsTime.idle(20 * min, now + 5 * min, 10 * min, 10, now))
@@ -73,15 +71,15 @@ class AppLimitsTest {
     fun allowanceSuppressesBreakThenBreakIsDueWhenItEnds() {
         val allowUntil = now + 15 * min
         val during = AppLimitsTime.watch(0, 25 * min, 0, 10 * min, now, 30, 10, allowUntil)
-        assertEquals(35 * min, during.second)
-        assertEquals(0L, during.third)
+        assertEquals(35 * min, during.sessionMs)
+        assertEquals(0L, during.breakUntil)
         // While the allowance runs, the pending break does not fire.
-        val stillAllowed = AppLimitsTime.watch(0, during.second, 0, 1 * min, now + 1 * min, 30, 10, allowUntil)
-        assertEquals(36 * min, stillAllowed.second)
-        assertEquals(0L, stillAllowed.third)
+        val stillAllowed = AppLimitsTime.watch(0, during.sessionMs, 0, 1 * min, now + 1 * min, 30, 10, allowUntil)
+        assertEquals(36 * min, stillAllowed.sessionMs)
+        assertEquals(0L, stillAllowed.breakUntil)
         // Once the allowance ends, the next watching tick starts the break.
-        val after = AppLimitsTime.watch(0, during.second, 0, 1 * min, allowUntil, 30, 10, allowUntil)
-        assertEquals(0L, after.second)
-        assertEquals(allowUntil + 10 * min, after.third)
+        val after = AppLimitsTime.watch(0, during.sessionMs, 0, 1 * min, allowUntil, 30, 10, allowUntil)
+        assertEquals(0L, after.sessionMs)
+        assertEquals(allowUntil + 10 * min, after.breakUntil)
     }
 }

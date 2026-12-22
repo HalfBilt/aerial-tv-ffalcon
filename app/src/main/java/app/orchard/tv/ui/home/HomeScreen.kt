@@ -288,6 +288,7 @@ fun HomeScreen(
     onAppInfo: (String) -> Unit,
     onUninstall: (String) -> Unit,
     onStartScreensaver: () -> Unit,
+    onKidsLockChanged: (Boolean) -> Unit = {},
 ) {
     val apps = vm.apps
     val overlay = vm.overlay
@@ -323,8 +324,9 @@ fun HomeScreen(
     val focusedRow = if (topRowFocused || focusedIndex < 0) 0 else focusedIndex / columns
     // Kids mode's lock covers Home: nothing under it takes focus. A due app's daily limit or a
     // running eye-care break is shown behind the PIN right here; the mode itself is not locked.
-    val kidsLock = if (!Restricted.active) null else Restricted.lock
+    val kidsLock = if (!Restricted.active) null else Restricted.breakLock() ?: Restricted.lock
     val gridEnabled = overlay == Overlay.None && kidsLock == null
+    LaunchedEffect(kidsLock != null) { onKidsLockChanged(kidsLock != null) }
     // Something to open: Android's own inputs, or the firmware's panel where it lists none (TCL).
     val showInputButton = vm.sources.isNotEmpty() || firmwareInputPanel
 
@@ -1153,16 +1155,6 @@ fun HomeScreen(
             },
         )
 
-        // Locked mid-panel (the day's time ran out with Control Center open): the lock is all there is.
-        LaunchedEffect(kidsLock != null) {
-            if (kidsLock != null && vm.overlay !is Overlay.Pin) vm.overlay = Overlay.None
-        }
-        KidsLockScreen(
-            lock = kidsLock,
-            pinOpen = overlay is Overlay.Pin,
-            onParent = { right -> vm.overlay = Overlay.Pin(PinMode.Verify) { vm.overlay = Overlay.None; right() } },
-        )
-
         HiddenAppsSheet(
             visible = overlay is Overlay.HiddenApps,
             apps = vm.hiddenApps,
@@ -1216,11 +1208,23 @@ fun HomeScreen(
 
         NoticeBanner(vm.notice, Modifier.align(Alignment.TopCenter).padding(top = 24.dp), vm.noticeGlyph)
 
-        Screensaver(visible = vm.screensaverVisible, apps = apps, now = now, skips = vm.screensaverSkips, carry = when {
+        // The eye-care lock is its own screen, not a screensaver: the screensaver goes first and
+        // the lock sits above it. While a lock is up MainActivity also stops scheduling one.
+        Screensaver(visible = vm.screensaverVisible && kidsLock == null, apps = apps, now = now, skips = vm.screensaverSkips, carry = when {
                 filmSaver -> if (Wallpapers.isVideo()) SaverCarry.Video(homeVideo) else SaverCarry.Film(liveFilm)
                 stillCarry != null -> stillCarry
                 else -> null
             },
+        )
+
+        // Locked mid-panel (the day's time ran out with Control Center open): the lock is all there is.
+        LaunchedEffect(kidsLock != null) {
+            if (kidsLock != null && vm.overlay !is Overlay.Pin) vm.overlay = Overlay.None
+        }
+        KidsLockScreen(
+            lock = kidsLock,
+            pinOpen = overlay is Overlay.Pin,
+            onParent = { right -> vm.overlay = Overlay.Pin(PinMode.Verify) { vm.overlay = Overlay.None; right() } },
         )
     }
 }

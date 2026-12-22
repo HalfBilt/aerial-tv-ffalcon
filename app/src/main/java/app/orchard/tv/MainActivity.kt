@@ -74,6 +74,7 @@ import app.orchard.tv.ui.theme.FontWarmup
 import app.orchard.tv.ui.theme.canvasDensity
 import app.orchard.tv.ui.components.UhdCanvas
 import app.orchard.tv.settings.AerialSettings
+import app.orchard.tv.settings.KidsLock
 import app.orchard.tv.settings.Restricted
 import app.orchard.tv.guard.KidsWatch
 import app.orchard.tv.wallpaper.PhoneServer
@@ -349,6 +350,7 @@ class MainActivity : ComponentActivity() {
                     // Posted so the key-up of the Back press that started it does not end it at once.
                     // One at a time, and dropped by the next key or touch (see dispatchKeyEvent).
                     onStartScreensaver = { idleHandler.removeCallbacks(startAsked); idleHandler.postDelayed(startAsked, 150) },
+                    onKidsLockChanged = ::kidsLockChanged,
                 )
             }
         }
@@ -799,6 +801,10 @@ class MainActivity : ComponentActivity() {
      */
     private fun startScreensaver(asked: Boolean) {
         AerialSettings.relock()
+        if (Restricted.active && (Restricted.breakLock() != null || Restricted.lock != null)) {
+            DiagLog.i("screensaver not started: kids lock is up")
+            return
+        }
         if (Wallpapers.screensaver == ScreensaverMode.System) {
             if (asked && !SystemScreensaver.startFirmware(this)) DiagLog.i("no system screensaver to start")
             return
@@ -886,6 +892,7 @@ class MainActivity : ComponentActivity() {
         // taking focus (TCL MT5879: a press 18 ms after onPause, focus gone 400 ms later), and a
         // timer set then would start the screensaver over the app's video (issue #974).
         if (!vm.resumed) return
+        if (Restricted.active && (Restricted.breakLock() != null || Restricted.lock != null)) return
         val never = AerialSettings.screensaverMinutes == AerialSettings.NEVER
         if (!never) {
             val idle = idleBeforeScreensaver()
@@ -954,6 +961,21 @@ class MainActivity : ComponentActivity() {
         vm.screensaverVisible = false
         idleHandler.removeCallbacks(releaseScreen)
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    /** A Kids single-app or daily lock is its own screen; it also keeps the screensaver away. */
+    private fun kidsLockChanged(locked: Boolean) {
+        if (locked) {
+            idleHandler.removeCallbacks(showScreensaver)
+            idleHandler.removeCallbacks(prepareScreensaver)
+            idleHandler.removeCallbacks(startAsked)
+            hideScreensaver()
+        }
+        if (locked && (Restricted.breakUntil > System.currentTimeMillis() || Restricted.breakLock() != null)) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else if (vm.resumed) {
+            restartIdleTimer()
+        }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

@@ -269,11 +269,11 @@
 
     <!-- Kids and Elders mode (settings/Restricted) -->
     <string name="kids_title">Балалар режимі</string>
-    <string name="kids_hint">Әдеттегі басты экран өзгермейді. Қажет қолданбаларға күндік шек қойыңыз; уақыты бітсе, ол жабылып, ата-ана PIN кодын сұрайды. Шек қойылмаған қолданбалар шектелмейді.</string>
+    <string name="kids_hint">Әдеттегі басты экран өзгермейді. Таңдалған қолданбаларға бір реттік шек пен күндік шек қойыңыз; уақыты бітсе, ол жабылады.</string>
     <string name="kids_kind">Кімге</string>
     <string name="kids_kind_kids">Балалар</string>
     <string name="kids_kind_elders">Қарттар</string>
-    <string name="kids_kind_kids_hint">Балаларға: барлық қолданба көрінеді; әрқайсысына күніне минут шегін қойыңыз. Уақыт бітсе, қолданба жабылады да ата-ана PIN коды сұралады.</string>
+    <string name="kids_kind_kids_hint">Барлық қолданба көрінеді. Әрқайсысына бір реттік және күндік шек қойыңыз: алдымен көзге арналған үзіліс, кейін ата-ана PIN коды.</string>
     <string name="kids_kind_elders_hint">Қарттарға: атаулары бар үлкен тақтайшалар және ақ фокус жиегі, кездейсоқ ештеңе жылжымайды.</string>
     <string name="kids_block">Басқа қолданбалар</string>
     <string name="kids_block_on">Жібермеу</string>
@@ -287,7 +287,7 @@
     <string name="kids_latest">Дейін</string>
     <string name="kids_latest_hint">%s дейін және осы уақыттан кейін теледидар қолжетімсіз. Телефон бетінде кез келген уақытты қоюға болады.</string>
     <string name="kids_break">Үзілістер</string>
-    <string name="kids_break_hint">Осынша минут көргеннен кейін %d минут үзіліс.</string>
+    <string name="kids_break_hint">Бір реттік шек жеткеннен кейін осынша минут көзге демалыс.</string>
     <string name="kids_start_kids">Балалар режимін қосу</string>
     <string name="kids_start_elders">Қарттар режимін қосу</string>
     <string name="kids_pick_first">Алдымен оң жақтан кемінде бір қолданба таңдаңыз.</string>
@@ -296,10 +296,10 @@
     <string name="kids_apps">Қолданбалар · %d</string>
     <string name="kids_apps_hint">Таңдалған ретпен көрсетіледі. Жаңа қолданбалар өздігінен қосылмайды.</string>
     <string name="kids_app_limits">Қолданбалардың күндік шегі</string>
-    <string name="kids_app_limits_hint">Қолданбаны басып күндік шекті таңдаңыз: шектеусіз, 15, 30, 60 немесе 120 минут. Уақыт бітсе, қолданба жабылып, ата-ана PIN кодын сұрайды. Басты экран өзгермейді. Қалталарды бұл жерде шектеу мүмкін емес.</string>
-    <string name="kids_setup_subtitle">Әдеттегі басты экран мен белгіше өлшемі өзгермейді. Күндік шек тек осында таңдалған қолданбаларға қойылады.</string>
+    <string name="kids_app_limits_hint">Қолданбаны ашып, бір реттік және күндік шекті қойыңыз. Бір реттік шек экранды көзге арналған анимациямен құлыптайды; күндік шек ата-ана PIN кодын сұрайды.</string>
+    <string name="kids_setup_subtitle">Әдеттегі басты экран мен белгіше өлшемі өзгермейді. Шек тек осында таңдалған қолданбаларға қойылады.</string>
     <string name="kids_setup_count">Шектелген қолданба: %d</string>
-    <string name="kids_setup_footer">Күндік шекті өзгерту үшін OK басыңыз · Өзгерістер бірден қолданылады · Жабу үшін Артқа басыңыз</string>
+    <string name="kids_setup_footer">Қолданбаны ашу үшін OK басыңыз · Өзгерістер бірден қолданылады · Жабу үшін Артқа басыңыз</string>
     <string name="kids_app_limits_cell">%1$s, %2$s</string>
     <string name="kids_app_limits_switch">Күндік қолданба шектері</string>
     <string name="kids_app_limit_badge">%d мин</string>
@@ -335,7 +335,7 @@
     <string name="kids_blocked">Қолданба шегі бітті</string>
     <string name="kids_warn">%d мин қалды</string>
     <string name="kids_warn_app">«%1$s»: бүгін %2$d мин қалды</string>
-    <string name="kids_warn_break">%d минуттан кейін үзіліс</string>
+    <string name="kids_warn_break">Көзге арналған үзіліс %d минуттан кейін</string>
     <string name="a11y_delete">Жою</string>
     <string name="cc_about">Aerial туралы</string>
     <string name="cc_about_update">Жаңарту</string>
@@ -344,7 +344,7 @@
     <string name="ss_sleep">Ұйқы</string>
     <string name="ss_sleep_hint">Экран сақтағышсыз: уақыт келгенде теледидар қуат түймесін басқандай күту режиміне өтеді. Көп теледидар кейін тек қуат түймесімен қосылады.</string>
     <string name="cc_update_to">%1$s нұсқасына жаңарту</string>
-    <string name="kids_continuous_limit">Үздіксіз көру</string>
+    <string name="kids_continuous_limit">Бір рет</string>
     <string name="kids_continuous_value">%d мин үздіксіз</string>
     <string name="kids_break_minutes">%d мин үзіліс</string>
     <string name="kids_break_step_blink">20 рет жай кірпік қағыңыз</string>
@@ -353,4 +353,21 @@
     <string name="kids_break_step_posture">Түзу отырып, иығыңызды босатыңыз</string>
     <string name="kids_break_parent_end">Ата-ана: үзілісті аяқтау</string>
     <string name="kids_break_eye_title">Нұсқаулықты орындап, көзіңізге демалыс беріңіз</string>
+    <string name="kids_app_session">Бір рет</string>
+    <string name="kids_app_daily">Күндік жиынтық</string>
+    <string name="kids_app_session_badge">1x %d мин</string>
+    <string name="kids_app_session_off">1x шектеусіз</string>
+    <string name="kids_app_daily_badge">Күн %d мин</string>
+    <string name="kids_app_daily_off">Күн шектеусіз</string>
+    <string name="kids_app_timing">Уақыт: %s</string>
+    <string name="kids_app_timing_hint">Бір реттік шек жеткенде экран құлыпталып, үзіліс біткенше көзге арналған жаттығу ойнайды; күндік шек үшін ата-ана PIN коды қажет.</string>
+    <string name="kids_apps_back">Қолданбаларға</string>
+    <string name="kids_default_session">Әдепкі бір рет</string>
+    <string name="kids_eye_mode">Көзге арналған</string>
+    <string name="kids_eye_animation">Кіріктірілген анимация</string>
+    <string name="kids_eye_videos_mode">Жүктелген бейнелер</string>
+    <string name="kids_eye_pace">Анимация қарқыны</string>
+    <string name="kids_eye_relaxed">Баяу</string>
+    <string name="kids_eye_standard">Стандарт</string>
+    <string name="kids_eye_brisk">Жылдам</string>
 </resources>

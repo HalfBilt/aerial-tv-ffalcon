@@ -18,6 +18,8 @@ import app.orchard.tv.apps.SourceDevice
 import app.orchard.tv.apps.SourceLooks
 import app.orchard.tv.apps.TileArtFactory
 import app.orchard.tv.settings.AerialSettings
+import app.orchard.tv.settings.EyeCareMode
+import app.orchard.tv.settings.EyeCarePace
 import app.orchard.tv.settings.Restricted
 import app.orchard.tv.settings.AppLimitsTime
 import app.orchard.tv.guard.HomeGuardService
@@ -550,6 +552,8 @@ class PhoneServer private constructor(private val context: Context, private val 
             .put("dueApp", r.dueApp ?: "")
             .put("continuousMinutes", r.continuousMinutes)
             .put("breakMinutes", r.breakMinutes)
+            .put("eyeCareMode", r.eyeCareMode.key)
+            .put("eyeCarePace", r.eyeCarePace.key)
             .put("breakLeft", ((r.breakUntil - System.currentTimeMillis()).coerceAtLeast(0L) + 999L) / 1000L)
             .put("videos", JSONArray().apply {
                 EyeCareVideos.all(context).forEach { put(JSONObject().put("id", it.id).put("name", it.name)) }
@@ -561,6 +565,12 @@ class PhoneServer private constructor(private val context: Context, private val 
                     val pkg = e.appPackage ?: ""
                     val minutes = r.appLimits[pkg] ?: 0
                     if (pkg.isNotEmpty()) put(pkg, minutes)
+                }
+            })
+            .put("appSessions", JSONObject().apply {
+                AppCatalog.kidsCandidates.forEach { e ->
+                    val pkg = e.appPackage ?: ""
+                    if (pkg.isNotEmpty() && r.appSessions.containsKey(pkg)) put(pkg, r.appSessions.getValue(pkg))
                 }
             })
             .put("appUsed", JSONObject().apply {
@@ -578,34 +588,43 @@ class PhoneServer private constructor(private val context: Context, private val 
             })
     }
 
-    /** The app limits set up from the phone, all at once: each app's daily minutes. */
+    /** The app limits set up from the phone, all at once. */
     private fun kidsConfig(f: Map<String, String>): Response {
         val knownPackages = AppCatalog.kidsCandidates.mapNotNullTo(HashSet()) { it.appPackage }
         val limitsField = f["appLimits"]
+        val sessionsField = f["appSessions"]
         val continuousField = f["continuousMinutes"]
         val breakField = f["breakMinutes"]
-        if (limitsField == null && continuousField == null && breakField == null) {
+        val modeField = f["eyeCareMode"]
+        val paceField = f["eyeCarePace"]
+        if (limitsField == null && sessionsField == null && continuousField == null && breakField == null && modeField == null && paceField == null) {
             return json(state().put("saved", false))
         }
-        val limits = (limitsField ?: "").split('\n')
-            .filter { it.isNotBlank() }
-            .associate { line ->
-                val at = line.lastIndexOf('=')
-                if (at <= 0) return@associate line.trim() to -1
-                line.substring(0, at).trim() to (line.substring(at + 1).trim().toIntOrNull() ?: -1)
-            }
+        fun parse(raw: String?) = (raw ?: "").split('\n').filter { it.isNotBlank() }.associate { line ->
+            val at = line.lastIndexOf('=')
+            if (at <= 0) return@associate line.trim() to -1
+            line.substring(0, at).trim() to (line.substring(at + 1).trim().toIntOrNull() ?: -1)
+        }
+        val limits = parse(limitsField)
+        val sessions = parse(sessionsField)
         val continuous = continuousField?.toIntOrNull()
         val pause = breakField?.toIntOrNull()
         if (limits.any { (key, v) -> key !in knownPackages || v !in 0..AppLimitsTime.DAY } ||
+            sessions.any { (key, v) -> key !in knownPackages || v !in 0..AppLimitsTime.DAY } ||
             (continuousField != null && continuous !in 1..AppLimitsTime.MAX_CONTINUOUS_MINUTES) ||
-            (breakField != null && pause !in 1..AppLimitsTime.MAX_BREAK_MINUTES)
+            (breakField != null && pause !in 1..AppLimitsTime.MAX_BREAK_MINUTES) ||
+            (modeField != null && EyeCareMode.entries.none { it.key == modeField }) ||
+            (paceField != null && EyeCarePace.entries.none { it.key == paceField })
         ) {
             return json(state().put("saved", false))
         }
         onMain {
             if (limitsField != null) Restricted.chooseAppLimits(limits.filterValues { it > 0 })
+            if (sessionsField != null) Restricted.chooseAppSessions(sessions.filterValues { it >= 0 })
             if (continuous != null) Restricted.chooseContinuousMinutes(continuous)
             if (pause != null) Restricted.chooseBreakMinutes(pause)
+            modeField?.let { Restricted.chooseEyeCareMode(EyeCareMode.of(it)) }
+            paceField?.let { Restricted.chooseEyeCarePace(EyeCarePace.of(it)) }
             KidsWatch.poke()
         }
         return json(state().put("saved", true))

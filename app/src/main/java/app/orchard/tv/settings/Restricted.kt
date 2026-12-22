@@ -14,11 +14,30 @@ sealed interface KidsLock {
     /** A single app used its own daily allowance. */
     data class AppLimit(val pkg: String) : KidsLock
 
-    /** A continuous watching stretch reached its limit; nothing else opens until [untilMs]. */
+    /** A single-app watching stretch reached its limit; nothing else opens until [untilMs]. */
     data class Break(val untilMs: Long) : KidsLock
 }
 
-/** Pure rules for per-app daily limits and the global watching break. */
+enum class EyeCareMode(val key: String) {
+    Animation("animation"),
+    Videos("videos");
+
+    companion object {
+        fun of(key: String?): EyeCareMode = entries.firstOrNull { it.key == key } ?: Animation
+    }
+}
+
+enum class EyeCarePace(val key: String, val stepMs: Long) {
+    Relaxed("relaxed", 750L),
+    Standard("standard", 500L),
+    Brisk("brisk", 350L);
+
+    companion object {
+        fun of(key: String?): EyeCarePace = entries.firstOrNull { it.key == key } ?: Standard
+    }
+}
+
+/** Pure rules for per-app daily limits, single-watch limits and eye-care breaks. */
 object AppLimitsTime {
     const val DAY = 24 * 60
     const val DEFAULT_CONTINUOUS_MINUTES = 30
@@ -29,7 +48,7 @@ object AppLimitsTime {
     fun limitMs(minutes: Int): Long = minutes.coerceAtLeast(0) * 60_000L
 
     fun usedAfter(minutes: Int, usedMs: Long, watchedMs: Long): Long =
-        if (minutes <= 0 || watchedMs <= 0) usedMs.coerceAtLeast(0) else usedMs.coerceAtLeast(0) + watchedMs
+        if (watchedMs <= 0) usedMs.coerceAtLeast(0) else usedMs.coerceAtLeast(0) + watchedMs
 
     /** Whether an app with [minutes] a day ([minutes] <= 0 is no limit) is over its limit at [now]. */
     fun locked(minutes: Int, usedMs: Long, allowUntil: Long, now: Long): Boolean =
@@ -50,36 +69,34 @@ object AppLimitsTime {
         return (limit - usedMs).coerceAtLeast(0)
     }
 
-    /**
-     * Adds watching to [usedMs] and [continuousMs]. Once the continuous stretch reaches
-     * [continuousMinutes], a break starts for [breakMinutes]. A parent's allowance suppresses
-     * only the break trigger; time still accumulates so the break is due when it ends.
-     */
+    /** Adds [watchedMs] to one app's single-watch stretch and starts a break when it reaches the limit. */
+    data class WatchResult(val usedMs: Long, val sessionMs: Long, val breakUntil: Long)
+
     fun watch(
         usedMs: Long,
-        continuousMs: Long,
+        sessionMs: Long,
         breakUntil: Long,
         watchedMs: Long,
         now: Long,
-        continuousMinutes: Int,
+        sessionMinutes: Int,
         breakMinutes: Int,
         allowUntil: Long = 0L,
-    ): Triple<Long, Long, Long> {
-        if (watchedMs <= 0 || breakUntil > now) return Triple(usedMs, continuousMs, breakUntil)
+    ): WatchResult {
+        if (watchedMs <= 0 || breakUntil > now) return WatchResult(usedMs, sessionMs, breakUntil)
         val used = usedMs.coerceAtLeast(0) + watchedMs
-        var continuous = continuousMs.coerceAtLeast(0) + watchedMs
+        var session = sessionMs.coerceAtLeast(0) + watchedMs
         var breakEnd = breakUntil
-        if (continuousMinutes > 0 && continuous >= continuousMinutes * 60_000L && allowUntil <= now) {
-            continuous = 0
+        if (sessionMinutes > 0 && session >= sessionMinutes * 60_000L && allowUntil <= now) {
+            session = 0
             breakEnd = now + breakMinutes.coerceAtLeast(1) * 60_000L
         }
-        return Triple(used, continuous, breakEnd)
+        return WatchResult(used, session, breakEnd)
     }
 
-    /** An idle stretch as long as the configured break resets the continuous watching counter. */
-    fun idle(continuousMs: Long, breakUntil: Long, idleMs: Long, breakMinutes: Int, now: Long): Long {
-        if (breakUntil > now) return continuousMs
-        return if (idleMs >= breakMinutes.coerceAtLeast(1) * 60_000L) 0L else continuousMs
+    /** An idle stretch as long as the configured break resets single-watch counters. */
+    fun idle(sessionMs: Long, breakUntil: Long, idleMs: Long, breakMinutes: Int, now: Long): Long {
+        if (breakUntil > now) return sessionMs
+        return if (idleMs >= breakMinutes.coerceAtLeast(1) * 60_000L) 0L else sessionMs
     }
 
     fun breakActive(active: Boolean, breakUntil: Long, now: Long): Boolean = active && breakUntil > now
@@ -99,7 +116,8 @@ object Restricted {
     private lateinit var app: Context
 
     /** A limit is set for at least one app: app limits and breaks are enforced. */
-    val active: Boolean get() = appLimits.isNotEmpty()
+    val active: Boolean
+        get() = appLimits.isNotEmpty() || appSessions.values.any { it > 0 }
 
     private var usageDay = ""
     private var clockBehindNoted = false
@@ -110,6 +128,15 @@ object Restricted {
     /** Per-app daily minutes in Kids mode: package to minutes. 0 or absent is no limit. */
     var appLimits by mutableStateOf<Map<String, Int>>(emptyMap()); private set
 
+    /**
+     * Per-app single-watch minutes: package to minutes. 0 is explicitly no single-watch limit;
+     * an absent package uses [continuousMinutes] when its daily limit is set.
+     */
+    var appSessions by mutableStateOf<Map<String, Int>>(emptyMap()); private set
+
+    /** The current single-watch stretch for each app, in milliseconds. */
+    var appSessionMs by mutableStateOf<Map<String, Long>>(emptyMap()); private set
+
     /** Today's watching per limited app, in milliseconds. */
     var appUsedMs by mutableStateOf<Map<String, Long>>(emptyMap()); private set
 
@@ -119,20 +146,23 @@ object Restricted {
     /** The app whose daily limit just ran out, for Home to name and to offer the parental PIN. */
     var dueApp by mutableStateOf<String?>(null); private set
 
-    /** How long all limited apps may be watched continuously before a break. */
+    /** Default single-watch minutes for a limited app without its own value. */
     var continuousMinutes by mutableStateOf(AppLimitsTime.DEFAULT_CONTINUOUS_MINUTES); private set
 
     /** How long a break lasts, and how long an idle stretch resets the continuous counter. */
     var breakMinutes by mutableStateOf(AppLimitsTime.DEFAULT_BREAK_MINUTES); private set
 
-    /** Continuous watching shared by all limited apps, in milliseconds. */
-    var continuousMs by mutableStateOf(0L); private set
-
     /** Wall-clock end of the current break; 0 means no break. */
     var breakUntil by mutableStateOf(0L); private set
 
     /** The limited app watched when the current break started, so its daily limit follows after it. */
-    private var breakPkg: String? = null
+    var breakPkg by mutableStateOf<String?>(null); private set
+
+    /** What plays during an eye-care break; independent of the TV screensaver. */
+    var eyeCareMode by mutableStateOf(EyeCareMode.Animation); private set
+
+    /** How fast the built-in eye-care prompts change. */
+    var eyeCarePace by mutableStateOf(EyeCarePace.Standard); private set
 
     /** The active lock shown by Home, updated by KidsWatch. */
     var lock by mutableStateOf<KidsLock?>(null)
@@ -145,15 +175,19 @@ object Restricted {
         usageDay = p.getString("usage_day", "") ?: ""
         appLimits = parseIntMap(p.getString("app_limits", "") ?: "")
             .filterValues { it in 1..AppLimitsTime.DAY }
+        appSessions = parseIntMap(p.getString("app_sessions", "") ?: "")
+            .filterValues { it in 0..AppLimitsTime.DAY }
+        appSessionMs = parseLongMap(p.getString("app_session_ms", "") ?: "")
         appUsedMs = parseLongMap(p.getString("app_used_ms", "") ?: "")
         appAllowUntil = parseLongMap(p.getString("app_allow_until", "") ?: "")
         continuousMinutes = p.getInt("continuous_minutes", AppLimitsTime.DEFAULT_CONTINUOUS_MINUTES)
             .coerceIn(1, AppLimitsTime.MAX_CONTINUOUS_MINUTES)
         breakMinutes = p.getInt("break_minutes", AppLimitsTime.DEFAULT_BREAK_MINUTES)
             .coerceIn(1, AppLimitsTime.MAX_BREAK_MINUTES)
-        continuousMs = p.getLong("continuous_ms", 0L).coerceAtLeast(0L)
         breakUntil = p.getLong("break_until", 0L).coerceAtLeast(0L)
         breakPkg = p.getString("break_pkg", null)?.takeIf { it.isNotBlank() }
+        eyeCareMode = EyeCareMode.of(p.getString("eye_care_mode", null))
+        eyeCarePace = EyeCarePace.of(p.getString("eye_care_pace", null))
         rollDay(System.currentTimeMillis())
         refreshLock()
     }
@@ -182,33 +216,46 @@ object Restricted {
 
     /** Sets one app's daily limit, replacing any allowance left under the old limit. */
     fun chooseAppLimit(pkg: String, minutes: Int) {
-        rollDay(System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        rollDay(now)
         val next = minutes.coerceIn(0, AppLimitsTime.DAY)
         val limits = if (next == 0) appLimits - pkg else appLimits + (pkg to next)
         appLimits = limits
+        var sessions = appSessions
+        if (next == 0 && appSessions[pkg] == 0) {
+            sessions = sessions - pkg
+            appSessions = sessions
+        }
         val allow = appAllowUntil - pkg
         appAllowUntil = allow
         if (dueApp == pkg) dueApp = null
         prefs().edit {
             putString("app_limits", encodeIntMap(limits))
+            putString("app_sessions", encodeIntMap(sessions))
             putString("app_allow_until", encodeLongMap(allow))
         }
-        if (!active) clearRestState() else refreshLock()
+        if (!active) clearRestState() else refreshLock(now = now)
     }
 
     /** Replaces every app limit at once (the phone page); old allowances are cleared like rules. */
     fun chooseAppLimits(limits: Map<String, Int>) {
-        rollDay(System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        rollDay(now)
         val clean = limits.mapValues { (_, minutes) -> minutes.coerceIn(0, AppLimitsTime.DAY) }
             .filterValues { it > 0 }
         appLimits = clean
+        val sessions = appSessions.filter { (pkg, minutes) -> minutes > 0 || pkg in clean }
+        appSessions = sessions
+        appSessionMs = appSessionMs.filterKeys { it in clean || (sessions[it] ?: 0) > 0 }
         appAllowUntil = emptyMap()
         dueApp = null
         prefs().edit {
             putString("app_limits", encodeIntMap(clean))
+            putString("app_sessions", encodeIntMap(sessions))
+            putString("app_session_ms", encodeLongMap(appSessionMs))
             putString("app_allow_until", "")
         }
-        if (!active) clearRestState() else refreshLock()
+        if (!active) clearRestState() else refreshLock(now = now)
     }
 
     /** Cycles the TV's presets: none, 15, 30, 60, 120 minutes. */
@@ -221,48 +268,120 @@ object Restricted {
         chooseAppLimit(pkg, next)
     }
 
+    /** Sets one app's single-watch limit; 0 turns it off, null follows the default. */
+    fun chooseAppSession(pkg: String, minutes: Int?) {
+        val now = System.currentTimeMillis()
+        rollDay(now)
+        val next = minutes?.coerceIn(0, AppLimitsTime.DAY)
+        val sessions = when {
+            next == null -> appSessions - pkg
+            next == 0 && appLimit(pkg) <= 0 -> appSessions - pkg
+            else -> appSessions + (pkg to next)
+        }
+        appSessions = sessions
+        val stretches = appSessionMs - pkg
+        appSessionMs = stretches
+        if (dueApp == pkg) dueApp = null
+        prefs().edit {
+            putString("app_sessions", encodeIntMap(sessions))
+            putString("app_session_ms", encodeLongMap(stretches))
+        }
+        if (!active) clearRestState() else refreshLock(now = now)
+    }
+
+    /** Replaces every per-app single-watch value at once (the phone page). */
+    fun chooseAppSessions(sessions: Map<String, Int>) {
+        val now = System.currentTimeMillis()
+        rollDay(now)
+        val clean = sessions.mapValues { (_, minutes) -> minutes.coerceIn(0, AppLimitsTime.DAY) }
+            .filter { (pkg, minutes) -> minutes > 0 || appLimit(pkg) > 0 }
+        appSessions = clean
+        appSessionMs = emptyMap()
+        prefs().edit {
+            putString("app_sessions", encodeIntMap(clean))
+            putString("app_session_ms", "")
+        }
+        if (!active) clearRestState() else refreshLock(now = now)
+    }
+
+    /** Makes one app follow the default single-watch duration again. */
+    fun clearAppSession(pkg: String) = chooseAppSession(pkg, null)
+
+    fun chooseEyeCareMode(mode: EyeCareMode) {
+        eyeCareMode = mode
+        prefs().edit { putString("eye_care_mode", mode.key) }
+    }
+
+    fun chooseEyeCarePace(pace: EyeCarePace) {
+        eyeCarePace = pace
+        prefs().edit { putString("eye_care_pace", pace.key) }
+    }
+
     fun chooseContinuousMinutes(minutes: Int) {
-        rollDay(System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        rollDay(now)
         continuousMinutes = minutes.coerceIn(1, AppLimitsTime.MAX_CONTINUOUS_MINUTES)
-        // A new continuous limit applies from now: keep no partial counter that could fire at once.
-        continuousMs = 0
+        val explicit = appSessions.filterValues { it > 0 }.keys
+        val stretches = appSessionMs.filterKeys { it in explicit }
+        appSessionMs = stretches
         prefs().edit {
             putInt("continuous_minutes", continuousMinutes)
-            putLong("continuous_ms", 0)
+            putString("app_session_ms", encodeLongMap(stretches))
         }
-        refreshLock()
+        refreshLock(now = now)
     }
 
     fun chooseBreakMinutes(minutes: Int) {
-        rollDay(System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        rollDay(now)
         breakMinutes = minutes.coerceIn(1, AppLimitsTime.MAX_BREAK_MINUTES)
         prefs().edit { putInt("break_minutes", breakMinutes) }
-        refreshLock()
+        refreshLock(now = now)
     }
 
     fun appLimit(pkg: String): Int = appLimits[pkg] ?: 0
+
+    /** The single-watch minutes that apply to [pkg]; 0 means no single-watch limit. */
+    fun appSessionLimit(pkg: String): Int {
+        val daily = appLimit(pkg)
+        val explicit = appSessions[pkg]
+        return when {
+            explicit == 0 -> 0
+            explicit != null -> explicit.coerceIn(0, AppLimitsTime.DAY)
+            daily > 0 -> continuousMinutes
+            else -> 0
+        }
+    }
+
+    fun isLimited(pkg: String): Boolean = appLimit(pkg) > 0 || (appSessions[pkg] ?: 0) > 0
 
     val hasAppLimits: Boolean get() = appLimits.isNotEmpty()
 
     /** Clears every app limit, from ADB when the PIN is forgotten (ConfigReceiver kids_off/clear_pin). */
     fun turnOff() {
         appLimits = emptyMap()
+        appSessions = emptyMap()
+        appSessionMs = emptyMap()
         appAllowUntil = emptyMap()
         dueApp = null
         clearRestState()
         prefs().edit {
             putString("app_limits", "")
+            putString("app_sessions", "")
+            putString("app_session_ms", "")
             putString("app_allow_until", "")
         }
     }
 
     private fun clearRestState() {
-        continuousMs = 0
+        appSessions = appSessions.filterValues { it > 0 }
+        appSessionMs = emptyMap()
         breakUntil = 0
         breakPkg = null
         lock = null
         prefs().edit {
-            putLong("continuous_ms", 0)
+            putString("app_sessions", encodeIntMap(appSessions))
+            putString("app_session_ms", "")
             putLong("break_until", 0)
             putString("break_pkg", "")
         }
@@ -284,17 +403,17 @@ object Restricted {
         }
         usageDay = day
         appUsedMs = emptyMap()
+        appSessionMs = emptyMap()
         appAllowUntil = emptyMap()
         dueApp = null
-        continuousMs = 0
         breakUntil = 0
         breakPkg = null
         lock = null
         prefs().edit {
             putString("usage_day", usageDay)
             putString("app_used_ms", "")
+            putString("app_session_ms", "")
             putString("app_allow_until", "")
-            putLong("continuous_ms", 0)
             putLong("break_until", 0)
             putString("break_pkg", "")
         }
@@ -310,60 +429,66 @@ object Restricted {
         prefs().edit { putString("app_allow_until", encodeLongMap(map)) }
     }
 
-    private fun saveRest(continuous: Long, until: Long, pkg: String?) {
-        continuousMs = continuous
+    private fun saveRest(until: Long, pkg: String?) {
         breakUntil = until
         breakPkg = pkg
         prefs().edit {
-            putLong("continuous_ms", continuous)
             putLong("break_until", until)
             putString("break_pkg", pkg ?: "")
         }
     }
 
+    private fun saveSessions(map: Map<String, Long>) {
+        appSessionMs = map
+        prefs().edit { putString("app_session_ms", encodeLongMap(map)) }
+    }
+
     /**
-     * Records [watchedMs] in [pkg]. Only capped apps count: their daily use and the shared
-     * continuous stretch grow together. Reaching the continuous limit starts a break and exits
-     * the app; a parent's allowance suppresses the break trigger until it ends.
+     * Records [watchedMs] in [pkg]. Its daily use and its own current single-watch stretch grow
+     * together. Reaching the single-watch limit starts a break and exits the app; a parent's
+     * allowance suppresses the break trigger until it ends.
      */
     fun countWatch(pkg: String, watchedMs: Long, now: Long = System.currentTimeMillis()) {
         if (!active || watchedMs <= 0) return
-        val minutes = appLimit(pkg)
-        if (minutes <= 0) return
+        if (!isLimited(pkg)) return
         rollDay(now)
         if (breakUntil > now) return
-        val used = AppLimitsTime.usedAfter(minutes, appUsed(pkg), watchedMs)
-        val (_, continuous, until) = AppLimitsTime.watch(
+        val result = AppLimitsTime.watch(
             usedMs = appUsed(pkg),
-            continuousMs = continuousMs,
+            sessionMs = appSessionMs[pkg] ?: 0L,
             breakUntil = breakUntil,
             watchedMs = watchedMs,
             now = now,
-            continuousMinutes = continuousMinutes,
+            sessionMinutes = appSessionLimit(pkg),
             breakMinutes = breakMinutes,
             allowUntil = appAllowUntil(pkg),
         )
-        if (used != appUsed(pkg)) saveAppUsed(appUsedMs + (pkg to used))
-        val startedBreak = until > breakUntil && until > now
-        if (continuous != continuousMs || until != breakUntil || startedBreak) {
-            val nextPkg = when {
-                startedBreak -> pkg
-                until == 0L -> null
-                else -> breakPkg
-            }
-            saveRest(continuous, until, nextPkg)
+        if (result.usedMs != appUsed(pkg)) saveAppUsed(appUsedMs + (pkg to result.usedMs))
+        val startedBreak = result.breakUntil > breakUntil && result.breakUntil > now
+        if (result.sessionMs != (appSessionMs[pkg] ?: 0L)) {
+            val nextSessions = appSessionMs.toMutableMap()
+            nextSessions[pkg] = result.sessionMs
+            saveSessions(nextSessions)
         }
+        if (result.breakUntil != breakUntil || startedBreak) {
+            saveRest(result.breakUntil, pkg.takeIf { startedBreak } ?: breakPkg)
+        }
+        syncDue(pkg, now)
         refreshLock(pkg, now)
     }
 
-    /** Resets the continuous stretch after an idle period as long as a break. */
+    private fun syncDue(pkg: String, now: Long) {
+        if (breakUntil > now) return
+        dueApp = if (appLimitLock(pkg, now) != null) pkg else dueApp?.takeIf { appLimitLock(it, now) != null }
+    }
+
+    /** Resets single-watch stretches after an idle period as long as a break. */
     fun countIdle(idleMs: Long, now: Long = System.currentTimeMillis()) {
         if (!active || idleMs <= 0) return
         rollDay(now)
-        val next = AppLimitsTime.idle(continuousMs, breakUntil, idleMs, breakMinutes, now)
-        if (next != continuousMs) {
-            continuousMs = next
-            prefs().edit { putLong("continuous_ms", next) }
+        if (breakUntil > now) return
+        if (idleMs >= breakMinutes.coerceAtLeast(1) * 60_000L && appSessionMs.isNotEmpty()) {
+            saveSessions(emptyMap())
         }
     }
 
@@ -383,7 +508,6 @@ object Restricted {
         if (!active) return null
         rollDay(now)
         val minutes = appLimit(pkg)
-        if (minutes <= 0) return null
         if (AppLimitsTime.locked(minutes, appUsed(pkg), appAllowUntil(pkg), now)) {
             return KidsLock.AppLimit(pkg)
         }
@@ -400,12 +524,11 @@ object Restricted {
             return null
         }
         rollDay(now)
-        val next = breakLock(now) ?: pkg?.let { appLimitLock(it, now) }
+        val running = breakLock(now)
+        val after = if (running == null && (breakUntil != 0L || breakPkg != null)) finishBreak() else null
+        val next = running ?: listOfNotNull(pkg, after, dueApp)
+            .firstNotNullOfOrNull { appLimitLock(it, now) }
         if (next != lock) lock = next
-        if (breakLock(now) == null && breakPkg != null) {
-            breakPkg = null
-            prefs().edit { putString("break_pkg", "") }
-        }
         return next
     }
 
@@ -416,11 +539,19 @@ object Restricted {
             return null
         }
         rollDay(now)
-        val source = breakPkg ?: pkg ?: if (breakUntil > now) lockPackage() else dueApp
-        val next = breakLock(now) ?: source?.let { appLimitLock(it, now) }
+        val running = breakLock(now)
+        val after = if (running == null && (breakUntil != 0L || breakPkg != null)) finishBreak() else null
+        val next = running ?: listOfNotNull(pkg, after, dueApp, lockPackage())
+            .firstNotNullOfOrNull { appLimitLock(it, now) }
         if (next != lock) lock = next
-        if (breakLock(now) == null && breakUntil != 0L) saveRest(0, 0, null)
         return next
+    }
+
+    private fun finishBreak(): String? {
+        val after = breakPkg
+        saveRest(0, null)
+        if (appSessionMs.isNotEmpty()) saveSessions(emptyMap())
+        return after
     }
 
     private fun lockPackage(): String? = (lock as? KidsLock.AppLimit)?.pkg
@@ -446,17 +577,18 @@ object Restricted {
         val until = if (minutes == null) endOfDay(now) else maxOf(now, appAllowUntil(pkg)) + minutes * 60_000L
         saveAppAllow(appAllowUntil + (pkg to until))
         if (dueApp == pkg) dueApp = null
-        // The parent is present now: end any break and restart the continuous stretch cleanly.
-        saveRest(0, 0, null)
+        // A parent's allowance suppresses only this app's break trigger; other apps keep theirs.
+        if (breakPkg == pkg) saveRest(0, null)
         if (lock is KidsLock.AppLimit && lock == KidsLock.AppLimit(pkg)) lock = null
-        refreshLock()
+        refreshLock(now = now)
     }
 
     /** A parent ends the current break from the PIN dialog. */
     fun endBreak() {
         val now = System.currentTimeMillis()
         rollDay(now)
-        saveRest(0, 0, null)
+        saveRest(0, null)
+        saveSessions(emptyMap())
         if (lock is KidsLock.Break) lock = null
         refreshLock(now = now)
     }
@@ -468,10 +600,12 @@ object Restricted {
         return AppLimitsTime.untilLockMs(appLimit(pkg), appUsed(pkg), appAllowUntil(pkg), now)
     }
 
-    /** How long until the shared continuous limit starts a break, or null when no app is limited. */
-    fun untilBreakMs(now: Long = System.currentTimeMillis()): Long? {
+    /** How long until [pkg]'s own single-watch limit starts a break, or null. */
+    fun untilSessionMs(pkg: String, now: Long = System.currentTimeMillis()): Long? {
         if (!active || breakUntil > now) return null
-        return (continuousMinutes * 60_000L - continuousMs).coerceAtLeast(0L)
+        val minutes = appSessionLimit(pkg)
+        if (minutes <= 0) return null
+        return (minutes * 60_000L - (appSessionMs[pkg] ?: 0L)).coerceAtLeast(0L)
     }
 
     /** A parent gives [pkg] more time, for example when its daily limit has just run out. */
@@ -480,4 +614,25 @@ object Restricted {
     private fun endOfDay(now: Long): Long =
         Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate().plusDays(1)
             .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    internal fun resetForTest() {
+        if (::app.isInitialized) prefs().edit { clear() }
+        started = false
+        usageDay = ""
+        clockBehindNoted = false
+        warning = null
+        appLimits = emptyMap()
+        appSessions = emptyMap()
+        appSessionMs = emptyMap()
+        appUsedMs = emptyMap()
+        appAllowUntil = emptyMap()
+        dueApp = null
+        continuousMinutes = AppLimitsTime.DEFAULT_CONTINUOUS_MINUTES
+        breakMinutes = AppLimitsTime.DEFAULT_BREAK_MINUTES
+        breakUntil = 0L
+        breakPkg = null
+        eyeCareMode = EyeCareMode.Animation
+        eyeCarePace = EyeCarePace.Standard
+        lock = null
+    }
 }

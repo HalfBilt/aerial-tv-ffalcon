@@ -64,6 +64,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import app.orchard.tv.R
 import app.orchard.tv.apps.AppEntry
 import app.orchard.tv.guard.KidsWatch
+import app.orchard.tv.settings.EyeCareMode
+import app.orchard.tv.settings.EyeCarePace
 import app.orchard.tv.settings.KidsLock
 import app.orchard.tv.settings.Restricted
 import app.orchard.tv.ui.components.FilmSlot
@@ -96,24 +98,27 @@ fun durationText(ms: Long): String {
     }
 }
 
-/**
- * Children's app limits, reached from Personalize behind the PIN. The normal Home is untouched;
- * this page chooses the global break rule and a daily limit for individual apps.
- */
+/** Children's app timing, reached from Personalize behind the PIN. */
 @Composable
 fun KidsSetupSheet(visible: Boolean, candidates: List<AppEntry>, onDismiss: () -> Unit) {
     val limitable = remember(candidates) { candidates.filter { it.source == null && it.folder == null } }
     val limits = Restricted.appLimits
+    val sessions = Restricted.appSessions
     val continuous = Restricted.continuousMinutes
     val pause = Restricted.breakMinutes
-    val limitedCount = limitable.count { app -> (limits[app.appPackage ?: app.packageName] ?: 0) > 0 }
+    val eyeMode = Restricted.eyeCareMode
+    val eyePace = Restricted.eyeCarePace
+    val limitedCount = limitable.count { app -> Restricted.isLimited(app.appPackage ?: app.packageName) }
+    var editing by remember { mutableStateOf<String?>(null) }
     val first = remember { FocusRequester() }
-    LaunchedEffect(visible, limitable.size) {
+    val backFirst = remember { FocusRequester() }
+    LaunchedEffect(visible, limitable.size, editing) {
         if (!visible || limitable.isEmpty()) return@LaunchedEffect
         withFrameNanos { }
-        runCatching { first.requestFocus() }
+        runCatching { if (editing == null) first.requestFocus() else backFirst.requestFocus() }
     }
-    BackHandler(enabled = visible, onBack = onDismiss)
+    LaunchedEffect(visible) { if (!visible) editing = null }
+    BackHandler(enabled = visible, onBack = { if (editing != null) editing = null else onDismiss() })
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(tween(200, easing = Motion.EaseOut)) + scaleIn(tween(300, easing = Motion.Drawer), initialScale = 0.94f),
@@ -131,21 +136,41 @@ fun KidsSetupSheet(visible: Boolean, candidates: List<AppEntry>, onDismiss: () -
             ) {
                 SetupHeader(limitedCount)
                 Spacer(Modifier.height(10.dp))
-                BreakRules(continuous, pause)
+                BreakRules(continuous, pause, eyeMode, eyePace)
                 Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    BasicText(stringResource(R.string.kids_app_limits), style = Type.Headline, modifier = Modifier.weight(1f))
-                    if (limitable.isEmpty()) {
-                        BasicText(stringResource(R.string.kids_loading), style = Type.Caption.copy(color = Palette.Orange))
+                val editingApp = editing?.let { pkg -> limitable.firstOrNull { (it.appPackage ?: it.packageName) == pkg } }
+                if (editingApp == null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BasicText(stringResource(R.string.kids_app_limits), style = Type.Headline, modifier = Modifier.weight(1f))
+                        if (limitable.isEmpty()) {
+                            BasicText(stringResource(R.string.kids_loading), style = Type.Caption.copy(color = Palette.Orange))
+                        }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    AppLimitGrid(
+                        candidates = limitable,
+                        limits = limits,
+                        sessions = sessions,
+                        onOpen = { editing = it },
+                        first = first,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
+                } else {
+                    AppTimingEditor(
+                        app = editingApp,
+                        limits = limits,
+                        sessions = sessions,
+                        defaultSession = continuous,
+                        backFirst = backFirst,
+                        onBack = { editing = null },
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
-                AppLimitGrid(limitable, limits, first, Modifier.weight(1f).fillMaxWidth())
-                Spacer(Modifier.height(8.dp))
                 BasicText(
-                    stringResource(R.string.kids_setup_footer),
+                    stringResource(if (editing == null) R.string.kids_setup_footer else R.string.kids_app_timing_hint),
                     style = Type.Caption.copy(color = Palette.TertiaryLabel),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -154,14 +179,14 @@ fun KidsSetupSheet(visible: Boolean, candidates: List<AppEntry>, onDismiss: () -
 }
 
 @Composable
-private fun BreakRules(continuous: Int, pause: Int) {
+private fun BreakRules(continuous: Int, pause: Int, eyeMode: EyeCareMode, eyePace: EyeCarePace) {
     Column(
         Modifier.fillMaxWidth().smoothBackground(Color.White.copy(alpha = 0.05f), 14.dp)
             .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BasicText(stringResource(R.string.kids_continuous_limit), style = Type.Headline, modifier = Modifier.weight(1f))
+            BasicText(stringResource(R.string.kids_default_session), style = Type.Headline, modifier = Modifier.width(132.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(15, 30, 45, 60, 90).forEach { m ->
                     SmallChip(stringResource(R.string.kids_continuous_value, m), continuous == m) {
@@ -171,11 +196,39 @@ private fun BreakRules(continuous: Int, pause: Int) {
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BasicText(stringResource(R.string.kids_break), style = Type.Headline, modifier = Modifier.weight(1f))
+            BasicText(stringResource(R.string.kids_break), style = Type.Headline, modifier = Modifier.width(132.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(5, 10, 15, 20).forEach { m ->
                     SmallChip(stringResource(R.string.kids_break_minutes, m), pause == m) {
                         Restricted.chooseBreakMinutes(m); KidsWatch.poke()
+                    }
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BasicText(stringResource(R.string.kids_eye_mode), style = Type.Headline, modifier = Modifier.width(132.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SmallChip(stringResource(R.string.kids_eye_animation), eyeMode == EyeCareMode.Animation) {
+                    Restricted.chooseEyeCareMode(EyeCareMode.Animation); KidsWatch.poke()
+                }
+                SmallChip(stringResource(R.string.kids_eye_videos_mode), eyeMode == EyeCareMode.Videos) {
+                    Restricted.chooseEyeCareMode(EyeCareMode.Videos); KidsWatch.poke()
+                }
+            }
+        }
+        if (eyeMode == EyeCareMode.Animation) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BasicText(stringResource(R.string.kids_eye_pace), style = Type.Headline, modifier = Modifier.width(132.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    EyeCarePace.entries.forEach { pace ->
+                        val label = when (pace) {
+                            EyeCarePace.Relaxed -> stringResource(R.string.kids_eye_relaxed)
+                            EyeCarePace.Standard -> stringResource(R.string.kids_eye_standard)
+                            EyeCarePace.Brisk -> stringResource(R.string.kids_eye_brisk)
+                        }
+                        SmallChip(label, eyePace == pace) {
+                            Restricted.chooseEyeCarePace(pace); KidsWatch.poke()
+                        }
                     }
                 }
             }
@@ -243,7 +296,14 @@ private fun SetupHeader(limited: Int) {
 }
 
 @Composable
-private fun AppLimitGrid(candidates: List<AppEntry>, limits: Map<String, Int>, first: FocusRequester, modifier: Modifier) {
+private fun AppLimitGrid(
+    candidates: List<AppEntry>,
+    limits: Map<String, Int>,
+    sessions: Map<String, Int>,
+    onOpen: (String) -> Unit,
+    first: FocusRequester,
+    modifier: Modifier,
+) {
     Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 7.dp, vertical = 4.dp)) {
         candidates.chunked(5).forEachIndexed { rowIndex, row ->
             Row(
@@ -252,9 +312,12 @@ private fun AppLimitGrid(candidates: List<AppEntry>, limits: Map<String, Int>, f
             ) {
                 row.forEachIndexed { columnIndex, app ->
                     val pkg = app.appPackage ?: app.packageName
+                    val session = Restricted.appSessionLimit(pkg)
                     AppLimitCell(
                         app = app,
                         minutes = limits[pkg] ?: 0,
+                        session = session,
+                        onClick = { onOpen(pkg) },
                         focusRequester = first.takeIf { rowIndex == 0 && columnIndex == 0 },
                         modifier = Modifier.weight(1f),
                     )
@@ -269,17 +332,19 @@ private fun AppLimitGrid(candidates: List<AppEntry>, limits: Map<String, Int>, f
 private fun AppLimitCell(
     app: AppEntry,
     minutes: Int,
+    session: Int,
+    onClick: () -> Unit,
     focusRequester: FocusRequester?,
     modifier: Modifier,
 ) {
-    val pkg = app.appPackage ?: app.packageName
-    val limitText = if (minutes > 0) stringResource(R.string.kids_app_limit_badge, minutes) else stringResource(R.string.kids_no_limit)
+    val dailyText = if (minutes > 0) stringResource(R.string.kids_app_daily_badge, minutes) else stringResource(R.string.kids_app_daily_off)
+    val sessionText = if (session > 0) stringResource(R.string.kids_app_session_badge, session) else stringResource(R.string.kids_app_session_off)
     Pressable(
-        onClick = { Restricted.cycleAppLimit(pkg); KidsWatch.poke() },
+        onClick = onClick,
         focusRequester = focusRequester,
         focusedScale = 1.06f,
         modifier = modifier,
-        label = stringResource(R.string.kids_app_limits_cell, app.label, limitText),
+        label = stringResource(R.string.kids_app_limits_cell, app.label, "$sessionText, $dailyText"),
     ) { state ->
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             MiniTile(app, state.focused, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
@@ -296,7 +361,18 @@ private fun AppLimitCell(
             )
             Spacer(Modifier.height(2.dp))
             BasicText(
-                limitText,
+                sessionText,
+                maxLines = 1,
+                style = Type.Caption.copy(
+                    color = when {
+                        session > 0 -> Palette.Orange
+                        state.focused -> Palette.Label
+                        else -> Palette.TertiaryLabel
+                    }
+                ),
+            )
+            BasicText(
+                dailyText,
                 maxLines = 1,
                 style = Type.Caption.copy(
                     color = when {
@@ -306,6 +382,74 @@ private fun AppLimitCell(
                     }
                 ),
             )
+        }
+    }
+}
+
+@Composable
+private fun AppTimingEditor(
+    app: AppEntry,
+    limits: Map<String, Int>,
+    sessions: Map<String, Int>,
+    defaultSession: Int,
+    backFirst: FocusRequester,
+    onBack: () -> Unit,
+    modifier: Modifier,
+) {
+    val pkg = app.appPackage ?: app.packageName
+    val daily = limits[pkg] ?: 0
+    val explicit = sessions[pkg]
+    val session = when {
+        explicit == 0 -> 0
+        explicit != null -> explicit
+        daily > 0 -> defaultSession
+        else -> 0
+    }
+    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 7.dp, vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MiniTile(app, focused = false, Modifier.width(92.dp).aspectRatio(16f / 9f))
+            Spacer(Modifier.width(14.dp))
+            BasicText(
+                app.label,
+                style = Type.Headline,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            SmallChip(stringResource(R.string.kids_apps_back), false, focusRequester = backFirst, onClick = onBack)
+        }
+        Spacer(Modifier.height(14.dp))
+        BasicText(
+            stringResource(R.string.kids_app_session),
+            style = Type.Callout.copy(color = Palette.SecondaryLabel),
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            SmallChip(stringResource(R.string.kids_no_limit), session == 0) {
+                Restricted.chooseAppSession(pkg, 0)
+                KidsWatch.poke()
+            }
+            listOf(15, 30, 45, 60, 90, 120).forEach { m ->
+                SmallChip(stringResource(R.string.kids_continuous_value, m), session == m) {
+                    Restricted.chooseAppSession(pkg, m); KidsWatch.poke()
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        BasicText(
+            stringResource(R.string.kids_app_daily),
+            style = Type.Callout.copy(color = Palette.SecondaryLabel),
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            SmallChip(stringResource(R.string.kids_no_limit), daily == 0) {
+                Restricted.chooseAppLimit(pkg, 0); KidsWatch.poke()
+            }
+            listOf(15, 30, 60, 120, 240, 480).forEach { m ->
+                SmallChip(stringResource(R.string.kids_app_daily_badge, m), daily == m) {
+                    Restricted.chooseAppLimit(pkg, m); KidsWatch.poke()
+                }
+            }
         }
     }
 }
@@ -440,25 +584,31 @@ private fun KidsBreakScreen(
     var step by remember { mutableIntStateOf(0) }
     var blink by remember { mutableStateOf(false) }
     val reduced = LocalReducedMotion.current
-    LaunchedEffect(Unit) {
+    val pace = Restricted.eyeCarePace
+    LaunchedEffect(pace) {
         if (reduced) return@LaunchedEffect
         var tick = 0
         while (true) {
             step = (tick / 12) % EYE_STEPS.size
             blink = tick % 12 in setOf(5, 6)
-            delay(500)
+            delay(pace.stepMs)
             tick++
         }
     }
-    Box(Modifier.fillMaxSize().consumeTaps().background(Color(0xFF07131F))) {
-        val list = videos.orEmpty()
-        var videoFailed by remember(list.map { it.id }) { mutableStateOf(false) }
-        if (list.isNotEmpty() && !videoFailed) {
+    val list = videos.orEmpty()
+    var videoFailed by remember(list.map { it.id }) { mutableStateOf(false) }
+    // The built-in animation is the default. Uploaded videos play only when the parent picks
+    // that mode explicitly; a playback failure still falls back to the animation.
+    val showVideo = Restricted.eyeCareMode == EyeCareMode.Videos && list.isNotEmpty() && !videoFailed
+    Box(
+        Modifier.fillMaxSize().consumeTaps().background(
+            androidx.compose.ui.graphics.Brush.radialGradient(
+                listOf(Color(0xFF12324D), Color(0xFF07131F)),
+            )
+        )
+    ) {
+        if (showVideo) {
             EyeCareFilm(list, Modifier.fillMaxSize()) { videoFailed = true }
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.48f)))
-        } else {
-            if (list.isNotEmpty()) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.48f)))
-            EyeCareAnimation(step, blink, Modifier.fillMaxSize())
         }
         Column(
             Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 28.dp),
@@ -488,8 +638,15 @@ private fun KidsBreakScreen(
                     )
                 }
             }
-            Spacer(Modifier.weight(1f))
-            if (list.isEmpty() || videoFailed) {
+            Box(
+                Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!showVideo) {
+                    EyeCareAnimation(step, blink, Modifier.size(310.dp))
+                }
+            }
+            if (!showVideo) {
                 BasicText(
                     stringResource(EYE_STEPS[step]),
                     style = Type.Title.copy(textAlign = TextAlign.Center),
@@ -497,11 +654,14 @@ private fun KidsBreakScreen(
                 Spacer(Modifier.height(8.dp))
                 BasicText(
                     stringResource(R.string.kids_break_eye_title),
-                    style = Type.Callout.copy(textAlign = TextAlign.Center),
+                    style = Type.Callout.copy(
+                        textAlign = TextAlign.Center,
+                        color = Palette.SecondaryLabel,
+                    ),
                 )
             }
-            Spacer(Modifier.weight(1f))
             if (!pinOpen) {
+                Spacer(Modifier.height(14.dp))
                 WideButton(stringResource(R.string.kids_break_parent_end), Glyph.Shield, focusRequester = first, onClick = onParentClick)
             }
         }
@@ -510,14 +670,15 @@ private fun KidsBreakScreen(
 
 @Composable
 private fun EyeCareAnimation(step: Int, blink: Boolean, modifier: Modifier = Modifier) {
-    Box(modifier.padding(top = 72.dp, bottom = 54.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(240.dp)) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
             val cx = w / 2f
             val cy = h / 2f
             // Soft orbit ring and the eye outline.
-            drawCircle(Palette.Orange.copy(alpha = 0.12f), radius = w * 0.46f)
+            drawCircle(Palette.Orange.copy(alpha = 0.16f), radius = w * 0.46f)
+            drawCircle(Palette.Orange.copy(alpha = 0.07f), radius = w * 0.38f)
             drawArc(
                 color = Palette.Orange.copy(alpha = 0.45f),
                 startAngle = 200f + step * 38f,
@@ -541,7 +702,7 @@ private fun EyeCareAnimation(step: Int, blink: Boolean, modifier: Modifier = Mod
                 color = Palette.Label.copy(alpha = 0.92f),
                 topLeft = Offset(w * 0.18f, cy - h * 0.16f * blinkScale),
                 size = Size(w * 0.64f, h * 0.32f * blinkScale),
-                style = Stroke(width = 8.dp.toPx()),
+                style = Stroke(width = 10.dp.toPx()),
             )
             if (!blink) {
                 drawCircle(
@@ -648,12 +809,14 @@ private fun WideButton(
 /** Control Center's line about the app limits: how many are set, or that none are. */
 @Composable
 fun kidsTimeLine(): String? {
-    if (!Restricted.hasAppLimits) return stringResource(R.string.cc_kids_no_limits)
+    if (!Restricted.active) return stringResource(R.string.cc_kids_no_limits)
     val now = System.currentTimeMillis()
-    val allowed = Restricted.appLimits.keys
+    val packages = Restricted.appLimits.keys + Restricted.appSessions.filterValues { it > 0 }.keys
+    val allowed = packages
         .filter { Restricted.appLimitLock(it, now) == null && Restricted.untilAppLockMs(it, now) != null }
         .mapNotNull { pkg -> Restricted.untilAppLockMs(pkg, now) }
         .minOrNull()
-    return if (allowed != null) stringResource(R.string.cc_kids_next_lock, Restricted.appLimits.size, durationText(allowed))
-    else stringResource(R.string.cc_kids_apps_limited, Restricted.appLimits.size)
+    val limited = packages.count { Restricted.isLimited(it) }
+    return if (allowed != null) stringResource(R.string.cc_kids_next_lock, limited, durationText(allowed))
+    else stringResource(R.string.cc_kids_apps_limited, limited)
 }
